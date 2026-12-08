@@ -1,0 +1,23 @@
+# Zig build artifacts
+.zig-cache/
+zig-cache/
+zig-out/
+
+# Rendered outputs and profiling data
+*.png
+perf.data
+perf.data.old
+
+# Native build intermediates
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+*.pdb
+
+# OS / editor metadata
+.DS_Store
+Thumbs.db
+*.swp
+*~

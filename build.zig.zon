@@ -1,0 +1,14 @@
+.{
+    .name = .convP,
+    .version = "1.0.0",
+    .fingerprint = 0x2bb2747b3b45cb57,
+    .minimum_zig_version = "0.15.2",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "LICENSE",
+        "README.md",
+    },
+}
