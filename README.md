@@ -4,10 +4,10 @@
 
 `convP` is a zero-dependency, pure Zig (0.15.2) PDF renderer and lossless PNG encoder built from scratch — no `libc`, no `poppler`, no `mupdf`, no `ghostscript`, no `libpng`, and no `zlib`. It combines a bounded-memory streaming band architecture with multi-threaded sub-pixel rasterization to convert single- and multi-page PDF documents cleanly from standard resolutions all the way up to **100,000 DPI**.
 
-## Author's Note
+## Catatan Author
 
 > [!NOTE]
-> This project was built by AI using **Antigravity** purely as a **fun project**. Feel free to grab, fork, modify, or use any part of it however you like — just remember to include proper attribution to the original source in accordance with the [MIT License](LICENSE).
+> Proyek ini buatan AI menggunakan **Antigravity**, ini cuma *fun project* aja. Kalau mau ambil atau pakai silahkan aja, jangan lupa cantumkan sumber sesuai dengan [MIT License](LICENSE).
 
 ---
 
