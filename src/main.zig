@@ -18,11 +18,9 @@ pub const font_truetype = @import("font/truetype.zig");
 pub const pdf_interpreter = @import("pdf/interpreter.zig");
 pub const image_jpeg = @import("image/jpeg.zig");
 pub const image_jpx = @import("image/jpx.zig");
-pub const raster_gpu = @import("raster/gpu.zig");
 
 const PdfDocument = pdf_parser.PdfDocument;
 const Interpreter = pdf_interpreter.Interpreter;
-const Rasterizer = raster_rasterizer.Rasterizer;
 const ParallelRasterizer = raster_rasterizer.ParallelRasterizer;
 const StreamingPngWriter = png.StreamingPngWriter;
 
@@ -37,103 +35,126 @@ pub const CliOptions = struct {
     minp: ?u32 = null, // --minp <num>
     maxp: ?u32 = null, // --maxp <num>
     verbose: bool = false,
+    show_help: bool = false,
+    show_version: bool = false,
+
+    pub fn deinit(self: *CliOptions, allocator: std.mem.Allocator) void {
+        if (self.input_path) |p| {
+            allocator.free(p);
+            self.input_path = null;
+        }
+        if (self.output_path) |p| {
+            allocator.free(p);
+            self.output_path = null;
+        }
+    }
 };
 
-pub fn parseArgs(allocator: std.mem.Allocator) !CliOptions {
-    var args = try std.process.argsWithAllocator(allocator);
-    defer args.deinit();
-
-    _ = args.next(); // Skip executable name
-
-    var opts = CliOptions{};
-
-    while (args.next()) |arg| {
-        if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
-            printUsage();
-            std.process.exit(0);
-        } else if (std.mem.eql(u8, arg, "-V") or std.mem.eql(u8, arg, "--version")) {
-            std.debug.print("convP {s}\n", .{VERSION});
-            std.process.exit(0);
-        } else if (std.mem.eql(u8, arg, "-v") or std.mem.eql(u8, arg, "--verbose")) {
-            opts.verbose = true;
-        } else if (std.mem.eql(u8, arg, "--dpi")) {
-            if (args.next()) |dpi_str| {
-                const parsed = std.fmt.parseInt(u32, dpi_str, 10) catch {
-                    std.debug.print("Error: Invalid DPI value '{s}'\n", .{dpi_str});
-                    std.process.exit(1);
-                };
-                if (parsed == 0 or parsed > 100000) {
-                    std.debug.print("Error: DPI must be between 1 and 100000 (requested: {})\n", .{parsed});
-                    std.process.exit(1);
-                }
-                opts.dpi = parsed;
-            }
-        } else if (std.mem.eql(u8, arg, "-o") or std.mem.eql(u8, arg, "--output")) {
-            if (args.next()) |out_str| {
-                opts.output_path = out_str;
-            }
-        } else if (std.mem.eql(u8, arg, "-p") or std.mem.eql(u8, arg, "--page")) {
-            if (args.next()) |p_str| {
-                const parsed = std.fmt.parseInt(u32, p_str, 10) catch {
-                    std.debug.print("Error: Invalid page number '{s}'\n", .{p_str});
-                    std.process.exit(1);
-                };
-                if (parsed == 0) {
-                    std.debug.print("Error: Page number must be >= 1 (requested: 0)\n", .{});
-                    std.process.exit(1);
-                }
-                opts.page = parsed;
-            }
-        } else if (std.mem.eql(u8, arg, "--pages")) {
-            if (args.next()) |p_str| {
-                const parsed = std.fmt.parseInt(u32, p_str, 10) catch {
-                    std.debug.print("Error: Invalid pages count '{s}'\n", .{p_str});
-                    std.process.exit(1);
-                };
-                if (parsed == 0) {
-                    std.debug.print("Error: Pages count must be >= 1 (requested: 0)\n", .{});
-                    std.process.exit(1);
-                }
-                opts.pages = parsed;
-            }
-        } else if (std.mem.eql(u8, arg, "--minp")) {
-            if (args.next()) |p_str| {
-                const parsed = std.fmt.parseInt(u32, p_str, 10) catch {
-                    std.debug.print("Error: Invalid minp value '{s}'\n", .{p_str});
-                    std.process.exit(1);
-                };
-                if (parsed == 0) {
-                    std.debug.print("Error: minp must be >= 1 (requested: 0)\n", .{});
-                    std.process.exit(1);
-                }
-                opts.minp = parsed;
-            }
-        } else if (std.mem.eql(u8, arg, "--maxp")) {
-            if (args.next()) |p_str| {
-                const parsed = std.fmt.parseInt(u32, p_str, 10) catch {
-                    std.debug.print("Error: Invalid maxp value '{s}'\n", .{p_str});
-                    std.process.exit(1);
-                };
-                if (parsed == 0) {
-                    std.debug.print("Error: maxp must be >= 1 (requested: 0)\n", .{});
-                    std.process.exit(1);
-                }
-                opts.maxp = parsed;
-            }
+fn parseU32RangeOption(
+    argv: []const []const u8,
+    idx: *usize,
+    flag: []const u8,
+    label: []const u8,
+    min_val: u32,
+    max_val: u32,
+) !u32 {
+    if (idx.* + 1 >= argv.len) {
+        std.debug.print("Error: Missing value for {s}\n", .{flag});
+        return error.MissingOptionValue;
+    }
+    idx.* += 1;
+    const raw = argv[idx.*];
+    const parsed = std.fmt.parseInt(u32, raw, 10) catch {
+        std.debug.print("Error: Invalid {s} '{s}'\n", .{ label, raw });
+        return error.InvalidOptionValue;
+    };
+    if (parsed < min_val or parsed > max_val) {
+        if (max_val == std.math.maxInt(u32)) {
+            std.debug.print("Error: {s} must be >= {} (requested: {})\n", .{ label, min_val, parsed });
+        } else {
+            std.debug.print("Error: {s} must be between {} and {} (requested: {})\n", .{ label, min_val, max_val, parsed });
         }
- else if (!std.mem.startsWith(u8, arg, "-")) {
-            if (opts.input_path == null) {
-                opts.input_path = arg;
+        return error.InvalidOptionValue;
+    }
+    return parsed;
+}
+
+pub fn parseArgsFromSlice(allocator: std.mem.Allocator, argv: []const []const u8) !CliOptions {
+    var opts = CliOptions{};
+    errdefer opts.deinit(allocator);
+
+    var end_of_opts = false;
+    var i: usize = 0;
+    while (i < argv.len) : (i += 1) {
+        const arg = argv[i];
+        if (!end_of_opts and std.mem.eql(u8, arg, "--")) {
+            end_of_opts = true;
+            continue;
+        }
+        if (!end_of_opts and std.mem.startsWith(u8, arg, "-")) {
+            if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+                opts.show_help = true;
+                return opts;
+            } else if (std.mem.eql(u8, arg, "-V") or std.mem.eql(u8, arg, "--version")) {
+                opts.show_version = true;
+                return opts;
+            } else if (std.mem.eql(u8, arg, "-v") or std.mem.eql(u8, arg, "--verbose")) {
+                opts.verbose = true;
+            } else if (std.mem.eql(u8, arg, "--dpi")) {
+                opts.dpi = try parseU32RangeOption(argv, &i, arg, "DPI", 1, 100000);
+            } else if (std.mem.eql(u8, arg, "-o") or std.mem.eql(u8, arg, "--output")) {
+                if (i + 1 >= argv.len) {
+                    std.debug.print("Error: Missing value for {s}\n", .{arg});
+                    return error.MissingOptionValue;
+                }
+                i += 1;
+                const duped = try allocator.dupe(u8, argv[i]);
+                if (opts.output_path) |prev| allocator.free(prev);
+                opts.output_path = duped;
+            } else if (std.mem.eql(u8, arg, "-p") or std.mem.eql(u8, arg, "--page")) {
+                opts.page = try parseU32RangeOption(argv, &i, arg, "page number", 1, std.math.maxInt(u32));
+            } else if (std.mem.eql(u8, arg, "--pages")) {
+                opts.pages = try parseU32RangeOption(argv, &i, arg, "pages count", 1, std.math.maxInt(u32));
+            } else if (std.mem.eql(u8, arg, "--minp")) {
+                opts.minp = try parseU32RangeOption(argv, &i, arg, "minp", 1, std.math.maxInt(u32));
+            } else if (std.mem.eql(u8, arg, "--maxp")) {
+                opts.maxp = try parseU32RangeOption(argv, &i, arg, "maxp", 1, std.math.maxInt(u32));
+            } else {
+                std.debug.print("Error: Unknown option '{s}'\n", .{arg});
+                return error.UnknownOption;
             }
+        } else {
+            if (opts.input_path != null) {
+                std.debug.print("Error: Unexpected extra argument '{s}'\n", .{arg});
+                return error.UnexpectedArgument;
+            }
+            opts.input_path = try allocator.dupe(u8, arg);
         }
     }
 
     return opts;
 }
 
+pub fn parseArgs(allocator: std.mem.Allocator) !CliOptions {
+    const raw_args = try std.process.argsAlloc(allocator);
+    defer std.process.argsFree(allocator, raw_args);
+
+    const slice = if (raw_args.len > 1) raw_args[1..] else raw_args[0..0];
+    // argsAlloc yields []const [:0]u8; build temporary []const []const u8 view
+    const views = try allocator.alloc([]const u8, slice.len);
+    defer allocator.free(views);
+    for (slice, 0..) |s, idx| views[idx] = s;
+
+    return parseArgsFromSlice(allocator, views);
+}
+
+fn writeStdout(bytes: []const u8) void {
+    std.fs.File.stdout().writeAll(bytes) catch {};
+}
+
 fn printUsage() void {
     const usage =
-        \\convP - Ultra High-Performance Kernel-Grade PDF to PNG Converter (Pure Zig)
+        \\convP - High-Performance Pure Zig PDF to PNG Converter
         \\
         \\Usage:
         \\  convP <input.pdf> [options]
@@ -151,19 +172,18 @@ fn printUsage() void {
         \\
         \\Features:
         \\  - Pure Zig zero-dependency implementation (no external libs, no libc)
-        \\  - Persistent Worker Thread Pool with zero per-band thread overhead
-        \\  - Heterogeneous Hardware Detection & Dynamic Dispatch (CPU + iGPU + dGPU 0..n)
-        \\  - Lock-free atomic WorkDispatcher with dynamic batch work stealing
+        \\  - Persistent multi-threaded CPU Worker Pool with zero per-band spawn overhead
+        \\  - Lock-free atomic WorkDispatcher with dynamic tile stealing
         \\  - 64-byte cache-line aligned worker contexts eliminating false sharing
-        \\  - Zero heap allocation in hot rendering loops (retained scratchpad arenas)
-        \\  - 8x sub-pixel anti-aliasing with continuous horizontal coverage & bilinear texture filtering
-        \\  - Multi-page document support with automatic naming or range selection
+        \\  - Retained per-worker scratchpad arenas for low-allocation hot scanline loops
+        \\  - 8x sub-pixel anti-aliasing with exact coverage blending & bilinear image filtering
+        \\  - Built-in Flate/JPEG/JPEG2000 decoders, TrueType & standard vector fonts, axial shadings
+        \\  - Multi-page document support with lazy page loading and range selection
         \\  - Bounded-memory band streaming architecture: scales up to 100,000 DPI
-        \\  - High-performance vector rasterization with SIMD/unrolled blend
-        \\  - Streaming Deflate LZ77 / Adler32 / CRC32 chunked PNG generation
+        \\  - Parallel lossless Deflate LZ77 / Adler32 / CRC32 chunked PNG generation
         \\
     ;
-    std.debug.print("{s}", .{usage});
+    writeStdout(usage);
 }
 
 pub fn formatOutputFilename(
@@ -205,6 +225,7 @@ pub fn renderSinglePage(
     dpi: u32,
     verbose: bool,
     prast: *ParallelRasterizer,
+    png_pool: ?*png.PngPoolHandle,
 ) !void {
     const start_time = std.time.nanoTimestamp();
 
@@ -219,10 +240,12 @@ pub fn renderSinglePage(
     const height = interp.pixel_height;
 
     // 2. Memory bounded band/buffer configuration (scales up to 100,000 DPI)
-    const bytes_per_row = @as(usize, width) * 3;
+    const bytes_per_row = try std.math.mul(usize, @as(usize, width), 3);
     const max_batch_memory: usize = 64 * 1024 * 1024; // 64 MB bounded RAM
-    const max_rows = @max(1, @as(u32, @truncate(max_batch_memory / @max(1, bytes_per_row))));
+    const max_rows_usize = @max(@as(usize, 1), max_batch_memory / @max(@as(usize, 1), bytes_per_row));
+    const max_rows: u32 = @intCast(@min(max_rows_usize, @as(usize, std.math.maxInt(u32))));
     const batch_height = @min(height, max_rows);
+    const batch_pixels_len = try std.math.mul(usize, bytes_per_row, @as(usize, batch_height));
 
     if (verbose) {
         var img_count: usize = 0;
@@ -247,7 +270,7 @@ pub fn renderSinglePage(
             commands.len,
             img_count,
             batch_height,
-            @as(f64, @floatFromInt(bytes_per_row * batch_height)) / (1024.0 * 1024.0),
+            @as(f64, @floatFromInt(batch_pixels_len)) / (1024.0 * 1024.0),
             @as(f64, @floatFromInt(t_interp_end - t_interp_start)) / 1_000_000_000.0,
         });
     }
@@ -256,21 +279,17 @@ pub fn renderSinglePage(
     const out_file = try std.fs.cwd().createFile(output_path, .{});
     defer out_file.close();
 
-    // 4. Initialize Streaming PNG Writer
-    var png_writer = try StreamingPngWriter.init(allocator, out_file, width, height, .rgb, dpi);
+    // 4. Initialize Streaming PNG Writer (reusing session worker pool if provided)
+    var png_writer = try StreamingPngWriter.initWithPool(allocator, out_file, width, height, .rgb, dpi, png_pool);
     defer png_writer.deinit();
 
     // 5. Ensure persistent worker contexts accommodate current page dimensions
     try prast.ensureDimensions(width, height);
 
     if (verbose) {
-        var hw_buf: [512]u8 = undefined;
-        var fbs = std.io.fixedBufferStream(&hw_buf);
-        prast.pipe.formatHierarchy(prast.num_threads, fbs.writer()) catch {};
-        std.debug.print("  Heterogeneous Pipeline: {s}\n\n", .{fbs.getWritten()});
+        std.debug.print("  Worker Pool: {} CPU threads\n\n", .{prast.num_threads});
     }
 
-    const batch_pixels_len = @as(usize, width) * @as(usize, batch_height) * 3;
     const batch_pixels = try allocator.alloc(u8, batch_pixels_len);
     defer allocator.free(batch_pixels);
 
@@ -341,6 +360,22 @@ pub fn convertPdf(
     allocator: std.mem.Allocator,
     opts: CliOptions,
 ) !void {
+    if (opts.dpi == 0 or opts.dpi > 100000) {
+        return error.InvalidDpi;
+    }
+    if (opts.page) |p| {
+        if (p == 0) return error.InvalidPageNumber;
+    }
+    if (opts.pages) |ps| {
+        if (ps == 0) return error.InvalidPageNumber;
+    }
+    if (opts.minp) |mp| {
+        if (mp == 0) return error.InvalidPageNumber;
+    }
+    if (opts.maxp) |xp| {
+        if (xp == 0) return error.InvalidPageNumber;
+    }
+
     const input_path = opts.input_path orelse {
         printUsage();
         return;
@@ -350,14 +385,15 @@ pub fn convertPdf(
     const file = try std.fs.cwd().openFile(input_path, .{});
     defer file.close();
 
-    const file_size = try file.getEndPos();
+    const file_size_u64 = try file.getEndPos();
+    const file_size = std.math.cast(usize, file_size_u64) orelse return error.FileTooBig;
     const pdf_data = try allocator.alloc(u8, file_size);
     defer allocator.free(pdf_data);
 
-    _ = try file.readAll(pdf_data);
+    const bytes_read = try file.readAll(pdf_data);
 
     // 2. Parse PDF Document
-    var doc = try PdfDocument.init(allocator, pdf_data);
+    var doc = try PdfDocument.init(allocator, pdf_data[0..bytes_read]);
     defer doc.deinit();
 
     const total_pages = doc.pages.items.len;
@@ -372,7 +408,7 @@ pub fn convertPdf(
     if (opts.page) |p| {
         if (p > total_pages) {
             std.debug.print("Error: Requested page {} exceeds total pages in document ({})\n", .{ p, total_pages });
-            std.process.exit(1);
+            return error.PageOutOfRange;
         }
         start_page = p;
         end_page = p;
@@ -386,20 +422,22 @@ pub fn convertPdf(
 
     if (start_page > total_pages) {
         std.debug.print("Error: Requested start page {} exceeds total pages in document ({})\n", .{ start_page, total_pages });
-        std.process.exit(1);
+        return error.PageOutOfRange;
     }
     if (end_page > total_pages) {
         end_page = @intCast(total_pages);
     }
     if (start_page > end_page) {
         std.debug.print("Error: Invalid page range: min page ({}) > max page ({})\n", .{ start_page, end_page });
-        std.process.exit(1);
+        return error.InvalidPageRange;
     }
 
-
-    // 4. Initialize persistent heterogeneous rasterizer once for the entire document session
+    // 4. Initialize persistent CPU rasterizer & reusable PNG worker pool once for the entire session
     var prast = try ParallelRasterizer.init(allocator, 0, 0);
     defer prast.deinit();
+
+    var png_pool = png.PngPoolHandle{};
+    defer png_pool.deinit();
 
     const is_multi_page_job = (start_page < end_page);
     var current_page: u32 = start_page;
@@ -416,7 +454,7 @@ pub fn convertPdf(
         defer allocator.free(out_filename);
 
         const page = doc.pages.items[current_page - 1];
-        try renderSinglePage(allocator, &doc, page, out_filename, opts.dpi, opts.verbose, &prast);
+        try renderSinglePage(allocator, &doc, page, out_filename, opts.dpi, opts.verbose, &prast, &png_pool);
     }
 }
 
@@ -428,6 +466,7 @@ pub fn convertPdfToPng(
     page_num: u32,
     verbose: bool,
 ) !void {
+    if (page_num == 0) return error.InvalidPageNumber;
     try convertPdf(allocator, .{
         .input_path = input_path,
         .output_path = output_path,
@@ -437,13 +476,50 @@ pub fn convertPdfToPng(
     });
 }
 
-pub fn main() !void {
+fn runCli(allocator: std.mem.Allocator) !void {
+    var opts = try parseArgs(allocator);
+    defer opts.deinit(allocator);
+
+    if (opts.show_help) {
+        printUsage();
+        return;
+    }
+    if (opts.show_version) {
+        writeStdout("convP " ++ VERSION ++ "\n");
+        return;
+    }
+
+    try convertPdf(allocator, opts);
+}
+
+pub fn main() void {
     var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
-    const opts = try parseArgs(allocator);
-    try convertPdf(allocator, opts);
+    var exit_code: u8 = 0;
+    runCli(allocator) catch |err| {
+        switch (err) {
+            error.UnknownOption,
+            error.UnexpectedArgument,
+            error.MissingOptionValue,
+            error.InvalidOptionValue,
+            error.PageOutOfRange,
+            error.InvalidPageRange,
+            => {}, // Detailed message already printed to stderr
+            error.EncryptedPdfUnsupported => {
+                std.debug.print("Error: Encrypted PDF files are not supported\n", .{});
+            },
+            else => {
+                std.debug.print("Error: {s}\n", .{@errorName(err)});
+            },
+        }
+        exit_code = 1;
+    };
+
+    _ = gpa.deinit();
+    if (exit_code != 0) {
+        std.process.exit(exit_code);
+    }
 }
 
 test {
@@ -465,7 +541,6 @@ test {
     _ = pdf_interpreter;
     _ = image_jpeg;
     _ = image_jpx;
-    _ = raster_gpu;
 }
 
 test "formatOutputFilename single page doc" {
@@ -500,35 +575,207 @@ test "formatOutputFilename multi page doc" {
 
 test "lossless roundtrip decode of rendered fixture PDFs" {
     const alloc = std.testing.allocator;
-    const fixtures = [_][]const u8{
-        "tests/fixtures/test_shapes.pdf",
-        "tests/fixtures/test_text.pdf",
-        "tests/fixtures/test_compressed.pdf",
-        "tests/fixtures/test_micro.pdf",
-        "tests/fixtures/test_wide.pdf",
+    const fixture_names = [_][]const u8{
+        "test_shapes.pdf",
+        "test_text.pdf",
+        "test_compressed.pdf",
+        "test_micro.pdf",
+        "test_wide.pdf",
+        "test_multipage.pdf",
     };
 
     const tmp_out = "test_fixture_roundtrip_tmp.png";
     defer std.fs.cwd().deleteFile(tmp_out) catch {};
 
-    for (fixtures) |fpath| {
-        const f = std.fs.cwd().openFile(fpath, .{}) catch |err| {
-            if (err == error.FileNotFound) continue;
-            return err;
+    var tested: usize = 0;
+    for (fixture_names) |name| {
+        const bundled = try std.fmt.allocPrint(alloc, "tests/fixtures/{s}", .{name});
+        defer alloc.free(bundled);
+
+        const resolved_path: []const u8 = blk: {
+            if (std.fs.cwd().openFile(bundled, .{})) |f| {
+                f.close();
+                break :blk bundled;
+            } else |_| {}
+            if (std.fs.cwd().openFile(name, .{})) |f| {
+                f.close();
+                break :blk name;
+            } else |err| {
+                if (err == error.FileNotFound) continue;
+                return err;
+            }
         };
-        f.close();
 
-        try convertPdfToPng(alloc, fpath, tmp_out, 72, 1, false);
+        tested += 1;
 
-        const file_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_out, 16 * 1024 * 1024);
-        defer alloc.free(file_bytes);
+        // Determine page count so multi-page fixtures verify EVERY page
+        const pdf_bytes = try std.fs.cwd().readFileAlloc(alloc, resolved_path, 32 * 1024 * 1024);
+        defer alloc.free(pdf_bytes);
+        var doc = try PdfDocument.init(alloc, pdf_bytes);
+        const page_count = doc.pages.items.len;
+        doc.deinit();
 
-        const decoded = try png.decodePng(alloc, file_bytes);
-        defer alloc.free(decoded.pixels);
+        for (1..page_count + 1) |pnum| {
+            try convertPdfToPng(alloc, resolved_path, tmp_out, 72, @intCast(pnum), false);
 
-        try std.testing.expect(decoded.width > 0);
-        try std.testing.expect(decoded.height > 0);
-        try std.testing.expectEqual(@as(usize, decoded.width) * decoded.height * decoded.color_type.bytesPerPixel(), decoded.pixels.len);
+            const file_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_out, 16 * 1024 * 1024);
+            defer alloc.free(file_bytes);
+
+            const decoded = try png.decodePng(alloc, file_bytes);
+            defer alloc.free(decoded.pixels);
+
+            try std.testing.expect(decoded.width > 0);
+            try std.testing.expect(decoded.height > 0);
+            try std.testing.expectEqual(@as(usize, decoded.width) * decoded.height * decoded.color_type.bytesPerPixel(), decoded.pixels.len);
+        }
     }
+    try std.testing.expectEqual(fixture_names.len, tested);
+}
+
+test "CLI argument validation and convertPdfToPng page_num=0 rejection" {
+    const alloc = std.testing.allocator;
+
+    // Unknown flags must be rejected
+    try std.testing.expectError(error.UnknownOption, parseArgsFromSlice(alloc, &.{ "in.pdf", "--bogus" }));
+    try std.testing.expectError(error.UnknownOption, parseArgsFromSlice(alloc, &.{"-z"}));
+
+    // Extra positional args must be rejected
+    try std.testing.expectError(error.UnexpectedArgument, parseArgsFromSlice(alloc, &.{ "a.pdf", "b.pdf" }));
+
+    // Missing / invalid numeric values must be rejected
+    try std.testing.expectError(error.MissingOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "--dpi" }));
+    try std.testing.expectError(error.MissingOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "-o" }));
+    try std.testing.expectError(error.InvalidOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "--dpi", "0" }));
+    try std.testing.expectError(error.InvalidOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "--dpi", "100001" }));
+    try std.testing.expectError(error.InvalidOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "--page", "0" }));
+    try std.testing.expectError(error.InvalidOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "--pages", "0" }));
+    try std.testing.expectError(error.InvalidOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "--minp", "0" }));
+    try std.testing.expectError(error.InvalidOptionValue, parseArgsFromSlice(alloc, &.{ "a.pdf", "--maxp", "0" }));
+
+    // --help and --version set flags cleanly without calling exit()
+    {
+        var h = try parseArgsFromSlice(alloc, &.{"--help"});
+        defer h.deinit(alloc);
+        try std.testing.expect(h.show_help);
+        try std.testing.expect(!h.show_version);
+    }
+    {
+        var v = try parseArgsFromSlice(alloc, &.{"-V"});
+        defer v.deinit(alloc);
+        try std.testing.expect(v.show_version);
+        try std.testing.expect(!v.show_help);
+    }
+
+    // Valid combined options
+    {
+        var opts = try parseArgsFromSlice(alloc, &.{ "in.pdf", "--dpi", "150", "-o", "out.png", "--minp", "2", "--maxp", "4", "-v" });
+        defer opts.deinit(alloc);
+        try std.testing.expectEqualStrings("in.pdf", opts.input_path.?);
+        try std.testing.expectEqualStrings("out.png", opts.output_path.?);
+        try std.testing.expectEqual(@as(u32, 150), opts.dpi);
+        try std.testing.expectEqual(@as(?u32, 2), opts.minp);
+        try std.testing.expectEqual(@as(?u32, 4), opts.maxp);
+        try std.testing.expect(opts.verbose);
+    }
+
+    // convertPdfToPng must reject page_num == 0 instead of underflowing (0 - 1)
+    try std.testing.expectError(error.InvalidPageNumber, convertPdfToPng(alloc, "nonexistent.pdf", "out.png", 72, 0, false));
+    try std.testing.expectError(error.InvalidDpi, convertPdf(alloc, .{ .input_path = "nonexistent.pdf", .dpi = 0 }));
+}
+
+test "multi-page rendering does not accumulate stream/image buffers in doc.arena" {
+    const alloc = std.testing.allocator;
+
+    // Build a 4-page synthetic PDF where every page has a 64 KB compressed image XObject + inline image
+    const raw_img = try alloc.alloc(u8, 64 * 1024);
+    defer alloc.free(raw_img);
+    @memset(raw_img, 0x55);
+
+    var compressed: std.ArrayList(u8) = .empty;
+    defer compressed.deinit(alloc);
+    const DeflateCb = struct {
+        list: *std.ArrayList(u8),
+        a: std.mem.Allocator,
+        fn write(ctx: *anyopaque, chunk: []const u8) anyerror!void {
+            const c: *@This() = @alignCast(@ptrCast(ctx));
+            try c.list.appendSlice(c.a, chunk);
+        }
+    };
+    var cb = DeflateCb{ .list = &compressed, .a = alloc };
+    var chunk_buf: [4096]u8 = undefined;
+    var comp = try deflate.StreamingDeflate.init(alloc, &chunk_buf, DeflateCb.write, &cb);
+    defer comp.deinit(alloc);
+    try comp.update(raw_img);
+    try comp.finish();
+
+    const page_stream = "q 20 0 0 20 0 0 cm /Im0 Do Q BI /W 2 /H 1 /CS /RGB /BPC 8 ID \xff\x00\x00\x00\xff\x00 EI\n";
+    const img_obj = try std.fmt.allocPrint(
+        alloc,
+        "<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {d} >>\nstream\n{s}\nendstream",
+        .{ compressed.items.len, compressed.items },
+    );
+    defer alloc.free(img_obj);
+    const content_obj = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ page_stream.len, page_stream });
+    defer alloc.free(content_obj);
+
+    const objs = [_][]const u8{
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] /Resources << /XObject << /Im0 8 0 R >> >> /Contents 7 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] /Resources << /XObject << /Im0 8 0 R >> >> /Contents 7 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] /Resources << /XObject << /Im0 8 0 R >> >> /Contents 7 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] /Resources << /XObject << /Im0 8 0 R >> >> /Contents 7 0 R >>",
+        content_obj,
+        img_obj,
+    };
+
+    var pdf_buf: std.ArrayList(u8) = .empty;
+    defer pdf_buf.deinit(alloc);
+    try pdf_buf.appendSlice(alloc, "%PDF-1.4\n");
+    var offsets: [objs.len]usize = undefined;
+    for (objs, 0..) |body, idx| {
+        offsets[idx] = pdf_buf.items.len;
+        const header = try std.fmt.allocPrint(alloc, "{d} 0 obj\n", .{idx + 1});
+        defer alloc.free(header);
+        try pdf_buf.appendSlice(alloc, header);
+        try pdf_buf.appendSlice(alloc, body);
+        try pdf_buf.appendSlice(alloc, "\nendobj\n");
+    }
+    const xref_off = pdf_buf.items.len;
+    const xref_hdr = try std.fmt.allocPrint(alloc, "xref\n0 {d}\n0000000000 65535 f \n", .{objs.len + 1});
+    defer alloc.free(xref_hdr);
+    try pdf_buf.appendSlice(alloc, xref_hdr);
+    for (offsets) |off| {
+        const line = try std.fmt.allocPrint(alloc, "{d:0>10} 00000 n \n", .{off});
+        defer alloc.free(line);
+        try pdf_buf.appendSlice(alloc, line);
+    }
+    const trailer = try std.fmt.allocPrint(alloc, "trailer\n<< /Size {d} /Root 1 0 R >>\nstartxref\n{d}\n%%EOF\n", .{ objs.len + 1, xref_off });
+    defer alloc.free(trailer);
+    try pdf_buf.appendSlice(alloc, trailer);
+
+    var doc = try PdfDocument.init(alloc, pdf_buf.items);
+    defer doc.deinit();
+
+    // Render page 1 once (caches parsed indirect object headers), then measure doc.arena across pages 2..4
+    {
+        var interp1 = try Interpreter.init(alloc, &doc, doc.pages.items[0], 72);
+        defer interp1.deinit();
+        const cmds = try interp1.interpret();
+        try std.testing.expectEqual(@as(usize, 2), cmds.len);
+    }
+    const cap_after_p1 = doc.arena.queryCapacity();
+    // 64 KB decompressed image must NOT have landed in doc.arena!
+    try std.testing.expect(cap_after_p1 < 32 * 1024);
+
+    for (1..4) |pi| {
+        var interp = try Interpreter.init(alloc, &doc, doc.pages.items[pi], 72);
+        defer interp.deinit();
+        const cmds = try interp.interpret();
+        try std.testing.expectEqual(@as(usize, 2), cmds.len);
+    }
+    const cap_after_p4 = doc.arena.queryCapacity();
+    // doc.arena MUST stay completely flat across subsequent pages!
+    try std.testing.expectEqual(cap_after_p1, cap_after_p4);
 }
 

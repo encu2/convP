@@ -8,18 +8,6 @@ pub const Point = struct {
         return .{ .x = x, .y = y };
     }
 
-    pub fn add(self: Point, other: Point) Point {
-        return .{ .x = self.x + other.x, .y = self.y + other.y };
-    }
-
-    pub fn sub(self: Point, other: Point) Point {
-        return .{ .x = self.x - other.x, .y = self.y - other.y };
-    }
-
-    pub fn scale(self: Point, s: f64) Point {
-        return .{ .x = self.x * s, .y = self.y * s };
-    }
-
     pub fn distance(self: Point, other: Point) f64 {
         const dx = self.x - other.x;
         const dy = self.y - other.y;
@@ -27,26 +15,27 @@ pub const Point = struct {
     }
 };
 
+pub inline fn safeClamp01(v: f64) f64 {
+    return if (std.math.isFinite(v)) std.math.clamp(v, 0.0, 1.0) else 0.0;
+}
+
 pub const Color = struct {
     r: u8 = 0,
     g: u8 = 0,
     b: u8 = 0,
     a: u8 = 255,
 
-    pub const white = Color{ .r = 255, .g = 255, .b = 255, .a = 255 };
     pub const black = Color{ .r = 0, .g = 0, .b = 0, .a = 255 };
-    pub const transparent = Color{ .r = 0, .g = 0, .b = 0, .a = 0 };
 
     pub fn fromRgb(r: u8, g: u8, b: u8) Color {
         return .{ .r = r, .g = g, .b = b, .a = 255 };
     }
 
     pub fn fromRgbFloat(r: f64, g: f64, b: f64) Color {
-        const clamp = std.math.clamp;
         return .{
-            .r = @intFromFloat(clamp(r, 0.0, 1.0) * 255.0 + 0.5),
-            .g = @intFromFloat(clamp(g, 0.0, 1.0) * 255.0 + 0.5),
-            .b = @intFromFloat(clamp(b, 0.0, 1.0) * 255.0 + 0.5),
+            .r = @intFromFloat(safeClamp01(r) * 255.0 + 0.5),
+            .g = @intFromFloat(safeClamp01(g) * 255.0 + 0.5),
+            .b = @intFromFloat(safeClamp01(b) * 255.0 + 0.5),
             .a = 255,
         };
     }
@@ -57,12 +46,28 @@ pub const Color = struct {
     }
 };
 
+/// Exact rounded integer multiply-divide by 255: round(a * b / 255.0).
+/// Unlike `(a * b + 128) >> 8` (which gives 254 for 255 * 255), this is exact
+/// for all 65,536 pairs in [0, 255] x [0, 255] with zero hardware division.
+pub inline fn mulAlpha255(a: u8, b: u8) u8 {
+    const t: u32 = @as(u32, a) * @as(u32, b) + 128;
+    return @truncate((t + (t >> 8)) >> 8);
+}
+
+/// Exact alpha-over blend for a single channel: round((src * alpha + dst * (255 - alpha)) / 255.0).
+pub inline fn blendChannel255(src: u8, dst: u8, alpha: u8) u8 {
+    const a: u32 = alpha;
+    const inv_a: u32 = 255 - a;
+    const t: u32 = @as(u32, src) * a + @as(u32, dst) * inv_a + 128;
+    return @truncate((t + (t >> 8)) >> 8);
+}
+
 pub inline fn cmykToRgbFloat(c: f64, m: f64, y: f64, k: f64) [3]u8 {
     const clamp = std.math.clamp;
-    const c_c = clamp(c, 0.0, 1.0);
-    const m_c = clamp(m, 0.0, 1.0);
-    const y_c = clamp(y, 0.0, 1.0);
-    const k_c = clamp(k, 0.0, 1.0);
+    const c_c = safeClamp01(c);
+    const m_c = safeClamp01(m);
+    const y_c = safeClamp01(y);
+    const k_c = safeClamp01(k);
 
     const r = 255.0 +
         c_c * (-4.387 * c_c + 54.486 * m_c + 18.823 * y_c + 212.257 * k_c - 285.233) +
@@ -121,10 +126,6 @@ pub const Matrix = struct {
         return .{ .a = 1.0, .b = 0.0, .c = 0.0, .d = 1.0, .e = tx, .f = ty };
     }
 
-    pub fn initScale(sx: f64, sy: f64) Matrix {
-        return .{ .a = sx, .b = 0.0, .c = 0.0, .d = sy, .e = 0.0, .f = 0.0 };
-    }
-
     pub fn multiply(self: Matrix, other: Matrix) Matrix {
         return .{
             .a = self.a * other.a + self.b * other.c,
@@ -145,10 +146,10 @@ pub const Matrix = struct {
 
     pub fn invert(self: Matrix) ?Matrix {
         const det = self.a * self.d - self.b * self.c;
-        if (@abs(det) < 1e-12) return null;
+        if (!std.math.isFinite(det) or @abs(det) < 1e-12) return null;
         const inv_det = 1.0 / det;
 
-        return .{
+        const res = Matrix{
             .a = self.d * inv_det,
             .b = -self.b * inv_det,
             .c = -self.c * inv_det,
@@ -156,6 +157,13 @@ pub const Matrix = struct {
             .e = (self.c * self.f - self.d * self.e) * inv_det,
             .f = (self.b * self.e - self.a * self.f) * inv_det,
         };
+        if (!std.math.isFinite(res.a) or !std.math.isFinite(res.b) or
+            !std.math.isFinite(res.c) or !std.math.isFinite(res.d) or
+            !std.math.isFinite(res.e) or !std.math.isFinite(res.f))
+        {
+            return null;
+        }
+        return res;
     }
 };
 
@@ -166,6 +174,7 @@ pub const BoundingBox = struct {
     max_y: f64 = -std.math.inf(f64),
 
     pub fn includePoint(self: *BoundingBox, p: Point) void {
+        if (!std.math.isFinite(p.x) or !std.math.isFinite(p.y)) return;
         if (p.x < self.min_x) self.min_x = p.x;
         if (p.y < self.min_y) self.min_y = p.y;
         if (p.x > self.max_x) self.max_x = p.x;
@@ -186,6 +195,11 @@ pub const BoundingBox = struct {
     }
 
     pub fn isEmpty(self: BoundingBox) bool {
+        if (!std.math.isFinite(self.min_x) or !std.math.isFinite(self.min_y) or
+            !std.math.isFinite(self.max_x) or !std.math.isFinite(self.max_y))
+        {
+            return true;
+        }
         return self.min_x >= self.max_x or self.min_y >= self.max_y;
     }
 };
@@ -202,9 +216,10 @@ pub const SoftMask = struct {
         const vx = self.p1.x - self.p0.x;
         const vy = self.p1.y - self.p0.y;
         const len_sq = vx * vx + vy * vy;
-        if (len_sq < 1e-12) return self.bg_lum;
+        if (!std.math.isFinite(len_sq) or len_sq < 1e-12) return self.bg_lum;
 
         const t = ((p_dev.x - self.p0.x) * vx + (p_dev.y - self.p0.y) * vy) / len_sq;
+        if (!std.math.isFinite(t)) return self.bg_lum;
         if (t < 0.0) {
             return if (self.ext0) self.palette[0] else self.bg_lum;
         } else if (t > 1.0) {
@@ -216,10 +231,27 @@ pub const SoftMask = struct {
     }
 };
 
-test "matrix transformation" {
+test "matrix transformation and non-finite invert guard" {
     const m = Matrix.initTranslate(10.0, 20.0);
     const p = Point.init(5.0, 7.0);
     const res = m.transformPoint(p);
     try std.testing.expectEqual(@as(f64, 15.0), res.x);
     try std.testing.expectEqual(@as(f64, 27.0), res.y);
+
+    const nan = std.math.nan(f64);
+    const inf = std.math.inf(f64);
+    try std.testing.expect(Matrix.init(nan, 0, 0, 1, 0, 0).invert() == null);
+    try std.testing.expect(Matrix.init(1, 0, 0, 1, inf, 0).invert() == null);
+    try std.testing.expect(Matrix.init(1e200, 0, 0, 1e200, 0, 0).invert() == null);
+}
+
+test "mulAlpha255 exact across all 65536 pairs" {
+    try std.testing.expectEqual(@as(u8, 255), mulAlpha255(255, 255));
+    try std.testing.expectEqual(@as(u8, 0), mulAlpha255(0, 255));
+    for (0..256) |a| {
+        for (0..256) |b| {
+            const expected: u8 = @intCast((a * b + 127) / 255);
+            try std.testing.expectEqual(expected, mulAlpha255(@intCast(a), @intCast(b)));
+        }
+    }
 }

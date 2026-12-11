@@ -2,11 +2,6 @@ const std = @import("std");
 
 pub const Ref = struct {
     id: u32,
-    gen: u16,
-
-    pub fn format(self: Ref, comptime _: []const u8, _: std.fmt.FormatOptions, writer: anytype) !void {
-        try writer.print("{} {} R", .{ self.id, self.gen });
-    }
 };
 
 pub const DictEntry = struct {
@@ -50,16 +45,6 @@ pub const Dict = struct {
         return null;
     }
 
-    pub fn getDict(self: Dict, key: []const u8) ?Dict {
-        if (self.get(key)) |obj| {
-            return switch (obj) {
-                .dict => |d| d,
-                else => null,
-            };
-        }
-        return null;
-    }
-
     pub fn getArray(self: Dict, key: []const u8) ?[]Object {
         if (self.get(key)) |obj| {
             return switch (obj) {
@@ -91,7 +76,12 @@ pub const Object = union(enum) {
     pub fn asInt(self: Object) ?i64 {
         return switch (self) {
             .int => |i| i,
-            .real => |r| @intFromFloat(r),
+            .real => |r| blk: {
+                if (!std.math.isFinite(r) or r < -9223372036854775808.0 or r >= 9223372036854775808.0) {
+                    break :blk null;
+                }
+                break :blk @intFromFloat(r);
+            },
             else => null,
         };
     }

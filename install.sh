@@ -20,7 +20,7 @@ ZIG_SHA256_aarch64_linux="958ed7d1e00d0ea76590d27666efbf7a932281b3d7ba0c6b01b0ff
 ZIG_SHA256_x86_64_macos="375b6909fc1495d16fc2c7db9538f707456bfc3373b14ee83fdd3e22b3d43f7f"
 ZIG_SHA256_aarch64_macos="3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b"
 
-info()  { printf '[convP] %s\n' "$*"; }
+info()  { printf '[convP] %s\n' "$*" >&2; }
 warn()  { printf '[convP] Warning: %s\n' "$*" >&2; }
 error() { printf '[convP] Error: %s\n' "$*" >&2; exit 1; }
 

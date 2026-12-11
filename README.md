@@ -15,20 +15,21 @@
 
 - **100% Pure Zig & Zero Dependencies** — Self-contained executable with no external C/system libraries or `libc` linkage.
 - **Bounded-Memory Band Streaming (up to 100,000 DPI)** — Streams scanline batches within a fixed **64 MB** pixel buffer budget so ultra-high-DPI renders never blow up RAM.
-- **Persistent Multi-Threaded Rasterizer** — Reusable worker thread pool, lock-free atomic work stealing (`WorkDispatcher`), 64-byte cache-line aligned worker contexts, and retained scratchpad arenas with zero heap allocation in hot rendering loops.
+- **Persistent Multi-Threaded CPU Rasterizer** — Reusable worker thread pool, lock-free atomic tile work stealing (`WorkDispatcher`), 64-byte cache-line aligned worker contexts, and retained per-worker scratchpad arenas.
 - **High-Precision Vector & Transparency Engine**:
   - 8x sub-pixel vertical anti-aliasing with continuous horizontal coverage
   - Iterative multi-clipping path intersection (`W` / `W*`) across fills, images, and shadings
-  - Axial shadings (`ShadingType 2`) with PDF function evaluation (Sampled, Exponential, Stitching)
+  - Line stroke geometry with butt/round/square caps, miter/round/bevel joins, and dash patterns (`d`)
+  - Axial shadings (`ShadingType 2`) with PDF function evaluation (Type 0 Sampled, Type 2 Exponential, Type 3 Stitching)
   - Soft masks (`/SMask`) with ISO 32000-1 §11.6.5.3 subtractive CMYK luminosity calculation and transparency group opacity propagation
   - Bilinear texture sampling with alpha/stencil mask compositing
 - **Broad PDF Support**:
+  - Lazy page content decoding and cached `/ObjStm` / indirect object resolution
   - Stream filters: `FlateDecode` (with PNG/TIFF predictors), `ASCIIHexDecode`, `ASCII85Decode`, `RunLengthDecode`, `DCTDecode` (JPEG), `JPXDecode` (JPEG 2000), and chained filter pipelines
   - Color spaces: `DeviceRGB`, `DeviceGray`, `DeviceCMYK`, `Indexed`, `Separation`, `DeviceN`, `CalRGB`, `CalGray`, and `ICCBased`
-  - Embedded `TrueType` outline decoding and built-in Standard-14 vector glyph fallback
+  - Embedded `TrueType` outline decoding, PDF `/Encoding` tables (`WinAnsiEncoding`, `MacRomanEncoding`, `StandardEncoding`, `/Differences`), and built-in Standard vector glyph fallback
   - Form XObjects, Image XObjects, inline images, and multi-page range selection
-- **Pure-Zig Lossless Streaming PNG Encoder** — SIMD-accelerated adaptive scanline filter selection, custom LZ77 + Huffman Deflate, CRC32, and Adler32 with 100% lossless output.
-- **Heterogeneous Hardware Probing** — Runtime Vulkan compute device enumeration with seamless multi-threaded CPU pipeline fallback.
+- **Pure-Zig Lossless Streaming PNG Encoder** — Parallel adaptive scanline filter selection with session-reusable worker pool, custom LZ77 + Huffman Deflate, CRC32, and Adler32 with 100% lossless output.
 
 ---
 
@@ -149,8 +150,7 @@ convP/
 │       ├── geom.zig             # Matrix, Point, BoundingBox, Color & SoftMask
 │       ├── curve.zig            # Adaptive Bézier curve flattening
 │       ├── stroke.zig           # Path stroking (caps, joins, miters, dashes)
-│       ├── rasterizer.zig       # Parallel scanline rasterizer & multi-clip engine
-│       └── gpu.zig              # Runtime Vulkan device detection & compute probes
+│       └── rasterizer.zig       # Parallel scanline rasterizer & multi-clip engine
 └── tests/
     └── fixtures/                # Lightweight synthetic PDF test fixtures
 ```

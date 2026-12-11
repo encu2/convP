@@ -3,13 +3,13 @@ const Adler32 = @import("adler32.zig").Adler32;
 
 pub const InflateError = error{
     InvalidHeader,
+    UnsupportedPresetDictionary,
     InvalidBlockType,
     InvalidStoredBlockLength,
     InvalidDynamicBlock,
     InvalidHuffmanTree,
     InvalidCode,
     InvalidDistance,
-    BufferTooSmall,
     Adler32Mismatch,
     UnexpectedEof,
 };
@@ -89,7 +89,6 @@ pub const HuffmanTree = struct {
     // Secondary fallback table for codes longer than FAST_BITS
     max_len: u8 = 0,
     symbols: [320]u16 = undefined,
-    offsets: [16]u16 = undefined,
     count: [16]u16 = undefined,
 
     pub fn init() HuffmanTree {
@@ -103,6 +102,15 @@ pub const HuffmanTree = struct {
             count[len] += 1;
         }
         count[0] = 0;
+
+        // Validate Kraft inequality: reject oversubscribed Huffman trees
+        var left: i32 = 1;
+        for (1..16) |bits| {
+            left <<= 1;
+            left -= @as(i32, count[bits]);
+            if (left < 0) return error.InvalidHuffmanTree;
+        }
+
         self.count = count;
 
         var next_code = [_]u16{0} ** 16;
@@ -120,7 +128,6 @@ pub const HuffmanTree = struct {
             total = std.math.add(u16, total, count[bits]) catch return error.InvalidHuffmanTree;
             if (total > self.symbols.len) return error.InvalidHuffmanTree;
         }
-        self.offsets = offsets;
 
         @memset(&self.fast_table, 0);
         var max_l: u8 = 0;
@@ -159,7 +166,7 @@ pub const HuffmanTree = struct {
 
     pub fn decode(self: *const HuffmanTree, reader: *BitReader) InflateError!u16 {
         reader.fill(FAST_BITS);
-        const peek = reader.peekBits(FAST_BITS);
+        const peek: usize = @intCast(reader.peekBits(FAST_BITS));
         const entry = self.fast_table[peek];
         const len: u8 = @truncate(entry & 0x0F);
         if (len > 0 and len <= reader.bits_in_buf) {
@@ -167,16 +174,20 @@ pub const HuffmanTree = struct {
             return entry >> 4;
         }
 
-        // Fallback for codes longer than FAST_BITS
-        var code: u16 = 0;
-        var first: u16 = 0;
-        var index: u16 = 0;
-        for (1..self.max_len + 1) |bits| {
-            const b = try reader.readBits(u16, 1);
+        if (self.max_len == 0) return error.InvalidCode;
+
+        // Fallback for codes longer than FAST_BITS (use u32 to prevent 15-bit overflow)
+        var code: u32 = 0;
+        var first: u32 = 0;
+        var index: u32 = 0;
+        for (1..@as(usize, self.max_len) + 1) |bits| {
+            const b: u32 = try reader.readBits(u16, 1);
             code = (code << 1) | b;
-            const cnt = self.count[bits];
+            const cnt: u32 = self.count[bits];
             if (code < first + cnt) {
-                return self.symbols[index + (code - first)];
+                const sym_idx = index + (code - first);
+                if (sym_idx >= self.symbols.len) return error.InvalidCode;
+                return self.symbols[sym_idx];
             }
             index += cnt;
             first = (first + cnt) << 1;
@@ -247,8 +258,8 @@ pub fn decompress(allocator: std.mem.Allocator, input: []const u8, is_zlib: bool
         if ((@as(u16, cmf) * 256 + flg) % 31 != 0) return error.InvalidHeader;
         if ((cmf & 0x0F) != 8) return error.InvalidHeader; // only deflate supported
         if ((flg & 0x20) != 0) {
-            // FDICT preset dictionary
-            _ = try reader.readBits(u32, 32);
+            // FDICT preset dictionary is unsupported without an external dictionary
+            return error.UnsupportedPresetDictionary;
         }
     }
 
@@ -400,4 +411,27 @@ test "inflate stored block" {
     const res = try decompress(std.testing.allocator, &stored, false);
     defer std.testing.allocator.free(res);
     try std.testing.expectEqualStrings("Hello", res);
+}
+
+test "inflate rejects oversubscribed huffman tree, FDICT, and handles 15-bit codes without overflow" {
+    // 1. Oversubscribed tree: three 1-bit codes exceed Kraft sum 1.0
+    var bad_tree = HuffmanTree.init();
+    const oversub = [_]u8{ 1, 1, 1 };
+    try std.testing.expectError(error.InvalidHuffmanTree, bad_tree.build(&oversub));
+
+    // 2. ZLIB stream with FDICT flag (0x78, 0xBB -> (0x78*256 + 0xBB) % 31 == 0, FDICT bit set)
+    const fdict_stream = [_]u8{ 0x78, 0xBB, 0x00, 0x00, 0x00, 0x01, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01 };
+    try std.testing.expectError(error.UnsupportedPresetDictionary, decompress(std.testing.allocator, &fdict_stream, true));
+
+    // 3. 15-bit canonical Huffman code: lengths 1,2,3,...,14,15,15 (exact Kraft sum 1.0)
+    var lens15 = [_]u8{0} ** 16;
+    for (0..14) |i| lens15[i] = @intCast(i + 1);
+    lens15[14] = 15;
+    lens15[15] = 15;
+    var tree15 = HuffmanTree.init();
+    try tree15.build(&lens15);
+    // Symbol 15 has code 15 ones (0x7FFF)
+    const all_ones = [_]u8{ 0xFF, 0x7F };
+    var br = BitReader.init(&all_ones);
+    try std.testing.expectEqual(@as(u16, 15), try tree15.decode(&br));
 }

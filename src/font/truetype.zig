@@ -34,6 +34,12 @@ pub const TrueTypeFont = struct {
     pub fn init(data: []const u8) ?TrueTypeFont {
         if (data.len < 12) return null;
 
+        // Validate sfnt signature: TrueType (0x00010000), Apple TrueType ('true'), or OpenType ('OTTO')
+        const sfnt_ver = readU32(data, 0);
+        if (sfnt_ver != 0x00010000 and sfnt_ver != 0x74727565 and sfnt_ver != 0x4F54544F) {
+            return null;
+        }
+
         var font = TrueTypeFont{ .data = data };
         const num_tables = readU16(data, 4);
         if (12 + @as(usize, num_tables) * 16 > data.len) return null;
@@ -42,6 +48,7 @@ pub const TrueTypeFont = struct {
             const entry_offset = 12 + i * 16;
             const tag = readU32(data, entry_offset);
             const offset = readU32(data, entry_offset + 8);
+            if (offset >= data.len) continue;
 
             switch (tag) {
                 // "head" = 0x68656164
@@ -60,7 +67,7 @@ pub const TrueTypeFont = struct {
             }
         }
 
-        if (font.head_offset != 0 and font.head_offset + 52 <= data.len) {
+        if (font.head_offset != 0 and @as(usize, font.head_offset) + 52 <= data.len) {
             const index_to_loc_format = readI16(data, font.head_offset + 50);
             font.is_loca_long = (index_to_loc_format == 1);
             const upem = readU16(data, font.head_offset + 18);
@@ -69,7 +76,7 @@ pub const TrueTypeFont = struct {
             }
         }
 
-        if (font.hhea_offset != 0 and font.hhea_offset + 36 <= data.len) {
+        if (font.hhea_offset != 0 and @as(usize, font.hhea_offset) + 36 <= data.len) {
             font.num_h_metrics = readU16(data, font.hhea_offset + 34);
         }
 
@@ -97,135 +104,174 @@ pub const TrueTypeFont = struct {
             return GlyphOutline{ .advance = adv, .segments = &.{} };
         };
 
-        return self.parseGlyphWithDepth(glyph_offset, adv, 0, allocator) catch {
-            return GlyphOutline{ .advance = adv, .segments = &.{} };
+        var budget: usize = MAX_COMPOSITE_COMPONENTS;
+        return self.parseGlyphWithDepth(glyph_offset, adv, 0, &budget, allocator) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => return GlyphOutline{ .advance = adv, .segments = &.{} },
         };
     }
 
-    pub fn getGlyphForChar(self: *const TrueTypeFont, ch: u8, allocator: std.mem.Allocator) !GlyphOutline {
-        if (self.glyf_offset == 0 or self.loca_offset == 0) {
-            return standard_glyphs.StandardFont.getGlyph(ch, allocator);
-        }
+    /// Attempts to decode a glyph from this TrueType font by Unicode code point.
+    /// Returns `null` if the font lacks `glyf`/`loca` or does not map `cp`, allowing callers
+    /// to handle fallback with the fallback font's own `units_per_em`.
+    pub fn tryGetGlyphForUnicode(self: *const TrueTypeFont, cp: u32, allocator: std.mem.Allocator) !?GlyphOutline {
+        if (self.glyf_offset == 0 or self.loca_offset == 0) return null;
 
-        const glyph_index = self.mapCharToGlyph(ch) orelse {
-            return standard_glyphs.StandardFont.getGlyph(ch, allocator);
-        };
+        const glyph_index = self.mapCharToGlyph(cp) orelse return null;
+        if (glyph_index == 0 and cp != 0) return null;
 
         const adv = self.getAdvanceWidth(glyph_index);
         const glyph_offset = self.getGlyphOffset(glyph_index) orelse {
-            if (ch == ' ' or ch <= 32) {
+            if (cp == ' ' or cp == 0x00A0 or cp <= 32) {
                 return GlyphOutline{ .advance = adv, .segments = &.{} };
             }
-            return standard_glyphs.StandardFont.getGlyph(ch, allocator);
+            return null;
         };
 
-        return self.parseGlyphWithDepth(glyph_offset, adv, 0, allocator) catch {
-            return standard_glyphs.StandardFont.getGlyph(ch, allocator);
+        var budget: usize = MAX_COMPOSITE_COMPONENTS;
+        return self.parseGlyphWithDepth(glyph_offset, adv, 0, &budget, allocator) catch |err| switch (err) {
+            error.OutOfMemory => return err,
+            else => return null,
         };
     }
 
-    pub fn mapCharToGlyph(self: *const TrueTypeFont, ch: u32) ?u16 {
-        if (self.cmap_offset == 0 or self.cmap_offset + 4 > self.data.len) return null;
-        const num_subtables = readU16(self.data, self.cmap_offset + 2);
+    fn lookupCmapSubtable(self: *const TrueTypeFont, offset: usize, ch: u32) ?u16 {
+        if (offset > self.data.len or self.data.len - offset < 6) return null;
 
-        for (0..num_subtables) |i| {
-            const sub_off = self.cmap_offset + 4 + i * 8;
-            if (sub_off + 8 > self.data.len) break;
-            const offset = self.cmap_offset + readU32(self.data, sub_off + 4);
-            if (offset + 6 > self.data.len) continue;
+        const format = readU16(self.data, offset);
+        if (format == 0 and ch < 256) {
+            if (self.data.len - offset >= 6 + 256) {
+                return self.data[offset + 6 + ch];
+            }
+        } else if (format == 4 and ch <= 0xFFFF) {
+            if (self.data.len - offset < 14) return null;
+            const seg_count_x2 = readU16(self.data, offset + 6);
+            if (seg_count_x2 < 2 or (seg_count_x2 & 1) != 0) return null;
+            const seg_count = seg_count_x2 / 2;
+            const end_code_off = offset + 14;
+            const start_code_off = end_code_off + seg_count_x2 + 2;
+            const id_delta_off = start_code_off + seg_count_x2;
+            const id_range_off = id_delta_off + seg_count_x2;
 
-            const format = readU16(self.data, offset);
-            if (format == 0 and ch < 256) {
-                if (offset + 6 + 256 <= self.data.len) {
-                    return self.data[offset + 6 + ch];
-                }
-            } else if (format == 4 and ch <= 0xFFFF) {
-                if (offset + 14 > self.data.len) continue;
-                const seg_count_x2 = readU16(self.data, offset + 6);
-                const seg_count = seg_count_x2 / 2;
-                const end_code_off = offset + 14;
-                const start_code_off = end_code_off + seg_count_x2 + 2;
-                const id_delta_off = start_code_off + seg_count_x2;
-                const id_range_off = id_delta_off + seg_count_x2;
+            if (id_range_off > self.data.len or self.data.len - id_range_off < seg_count_x2) return null;
 
-                if (id_range_off + seg_count_x2 > self.data.len) continue;
-
-                for (0..seg_count) |s| {
-                    const end_c = readU16(self.data, end_code_off + s * 2);
-                    const start_c = readU16(self.data, start_code_off + s * 2);
-                    if (ch >= start_c and ch <= end_c) {
-                        const delta = readI16(self.data, id_delta_off + s * 2);
-                        const ro_pos = id_range_off + s * 2;
-                        const ro = readU16(self.data, ro_pos);
-                        if (ro == 0) {
-                            return @truncate(@as(u32, @intCast(@as(i32, @intCast(ch)) + delta)) & 0xFFFF);
-                        } else {
-                            const glyph_pos = ro_pos + ro + @as(usize, @intCast(ch - start_c)) * 2;
-                            if (glyph_pos + 2 <= self.data.len) {
-                                const gval = readU16(self.data, glyph_pos);
-                                if (gval != 0) {
-                                    return @truncate(@as(u32, @intCast(@as(i32, gval) + delta)) & 0xFFFF);
-                                }
+            for (0..seg_count) |s| {
+                const end_c = readU16(self.data, end_code_off + s * 2);
+                const start_c = readU16(self.data, start_code_off + s * 2);
+                if (ch >= start_c and ch <= end_c) {
+                    const delta = readI16(self.data, id_delta_off + s * 2);
+                    const delta_u16: u16 = @bitCast(delta);
+                    const ro_pos = id_range_off + s * 2;
+                    const ro = readU16(self.data, ro_pos);
+                    if (ro == 0) {
+                        return @as(u16, @truncate(ch)) +% delta_u16;
+                    } else {
+                        const glyph_pos = ro_pos + @as(usize, ro) + @as(usize, @intCast(ch - start_c)) * 2;
+                        if (glyph_pos + 2 <= self.data.len) {
+                            const gval = readU16(self.data, glyph_pos);
+                            if (gval != 0) {
+                                return gval +% delta_u16;
                             }
-                            return null;
                         }
+                        return null;
                     }
                 }
-            } else if (format == 12) {
-                if (offset + 16 > self.data.len) continue;
-                const n_groups = readU32(self.data, offset + 12);
-                for (0..n_groups) |g| {
-                    const grp_off = offset + 16 + g * 12;
-                    if (grp_off + 12 > self.data.len) break;
-                    const start_c = readU32(self.data, grp_off);
-                    const end_c = readU32(self.data, grp_off + 4);
-                    const start_gid = readU32(self.data, grp_off + 8);
-                    if (ch >= start_c and ch <= end_c) {
-                        return @truncate((start_gid + (ch - start_c)) & 0xFFFF);
-                    }
+            }
+        } else if (format == 12) {
+            if (self.data.len - offset < 16) return null;
+            const max_groups = (self.data.len - (offset + 16)) / 12;
+            const n_groups = @min(@as(usize, readU32(self.data, offset + 12)), max_groups);
+            for (0..n_groups) |g| {
+                const grp_off = offset + 16 + g * 12;
+                const start_c = readU32(self.data, grp_off);
+                const end_c = readU32(self.data, grp_off + 4);
+                const start_gid = readU32(self.data, grp_off + 8);
+                if (ch >= start_c and ch <= end_c) {
+                    return @truncate((start_gid +% (ch - start_c)) & 0xFFFF);
                 }
             }
         }
         return null;
     }
 
+    pub fn mapCharToGlyph(self: *const TrueTypeFont, ch: u32) ?u16 {
+        if (self.cmap_offset == 0 or @as(usize, self.cmap_offset) + 4 > self.data.len) return null;
+        const num_subtables = readU16(self.data, self.cmap_offset + 2);
+
+        // Pass 1: Prefer Unicode subtables (platform 3 enc 1/10, or platform 0)
+        for (0..num_subtables) |i| {
+            const sub_off = @as(usize, self.cmap_offset) + 4 + i * 8;
+            if (sub_off + 8 > self.data.len) break;
+            const plat_id = readU16(self.data, sub_off);
+            const enc_id = readU16(self.data, sub_off + 2);
+            const is_unicode = (plat_id == 0) or (plat_id == 3 and (enc_id == 1 or enc_id == 10));
+            if (!is_unicode) continue;
+
+            const offset = std.math.add(usize, self.cmap_offset, readU32(self.data, sub_off + 4)) catch continue;
+            if (self.lookupCmapSubtable(offset, ch)) |gid| return gid;
+        }
+
+        // Pass 2: Fallback to non-Unicode / symbol / MacRoman subtables
+        for (0..num_subtables) |i| {
+            const sub_off = @as(usize, self.cmap_offset) + 4 + i * 8;
+            if (sub_off + 8 > self.data.len) break;
+            const plat_id = readU16(self.data, sub_off);
+            const enc_id = readU16(self.data, sub_off + 2);
+            const is_unicode = (plat_id == 0) or (plat_id == 3 and (enc_id == 1 or enc_id == 10));
+            if (is_unicode) continue;
+
+            const offset = std.math.add(usize, self.cmap_offset, readU32(self.data, sub_off + 4)) catch continue;
+            if (self.lookupCmapSubtable(offset, ch)) |gid| return gid;
+        }
+        return null;
+    }
+
     pub fn getGlyphOffset(self: *const TrueTypeFont, glyph_id: u16) ?usize {
         if (self.is_loca_long) {
-            const off = self.loca_offset + @as(usize, glyph_id) * 4;
+            const off = @as(usize, self.loca_offset) + @as(usize, glyph_id) * 4;
             if (off + 8 > self.data.len) return null;
             const start = readU32(self.data, off);
             const end = readU32(self.data, off + 4);
-            if (start == end) return null;
-            return self.glyf_offset + start;
+            if (end <= start) return null;
+            const abs = std.math.add(usize, self.glyf_offset, start) catch return null;
+            if (abs >= self.data.len) return null;
+            return abs;
         } else {
-            const off = self.loca_offset + @as(usize, glyph_id) * 2;
+            const off = @as(usize, self.loca_offset) + @as(usize, glyph_id) * 2;
             if (off + 4 > self.data.len) return null;
             const start = @as(usize, readU16(self.data, off)) * 2;
             const end = @as(usize, readU16(self.data, off + 2)) * 2;
-            if (start == end) return null;
-            return self.glyf_offset + start;
+            if (end <= start) return null;
+            const abs = std.math.add(usize, self.glyf_offset, start) catch return null;
+            if (abs >= self.data.len) return null;
+            return abs;
         }
     }
+
+    const MAX_COMPOSITE_COMPONENTS: usize = 1024;
 
     fn parseGlyphWithDepth(
         self: *const TrueTypeFont,
         offset: usize,
         adv: f64,
         depth: usize,
+        budget: *usize,
         allocator: std.mem.Allocator,
     ) !GlyphOutline {
-        if (offset + 10 > self.data.len) return error.OutOfBounds;
+        if (offset > self.data.len or self.data.len - offset < 10) return error.OutOfBounds;
         const num_contours = readI16(self.data, offset);
         if (num_contours == 0) return GlyphOutline{ .advance = adv, .segments = &.{} };
 
         if (num_contours < 0) {
-            // Composite glyph recursion
-            if (depth >= 8) return GlyphOutline{ .advance = adv, .segments = &.{} };
+            // Composite glyph recursion (bounded in both depth and total expansions)
+            if (depth >= 8 or budget.* == 0) return GlyphOutline{ .advance = adv, .segments = &.{} };
             var cur = offset + 10;
             var comp_segs: std.ArrayList(Segment) = .empty;
             errdefer comp_segs.deinit(allocator);
 
             while (cur + 4 <= self.data.len) {
+                if (budget.* == 0) break;
+                budget.* -= 1;
                 const flags = readU16(self.data, cur);
                 const comp_gid = readU16(self.data, cur + 2);
                 cur += 4;
@@ -269,11 +315,13 @@ pub const TrueTypeFont = struct {
                     cur += 8;
                 }
 
-                const dx: f64 = @floatFromInt(arg1);
-                const dy: f64 = @floatFromInt(arg2);
+                // Per OpenType glyf spec, arg1/arg2 are XY offsets only when ARGS_ARE_XY_VALUES (0x0002) is set
+                const args_are_xy = (flags & 0x0002) != 0;
+                const dx: f64 = if (args_are_xy) @floatFromInt(arg1) else 0.0;
+                const dy: f64 = if (args_are_xy) @floatFromInt(arg2) else 0.0;
 
                 if (self.getGlyphOffset(comp_gid)) |sub_off| {
-                    const sub = try self.parseGlyphWithDepth(sub_off, 0.0, depth + 1, allocator);
+                    const sub = try self.parseGlyphWithDepth(sub_off, 0.0, depth + 1, budget, allocator);
                     defer allocator.free(sub.segments);
 
                     for (sub.segments) |seg| {
@@ -299,8 +347,9 @@ pub const TrueTypeFont = struct {
         var end_pts: std.ArrayList(usize) = .empty;
         defer end_pts.deinit(allocator);
 
-        for (0..n_contours) |_| {
-            const ep = readU16(self.data, cur);
+        for (0..n_contours) |ci| {
+            const ep: usize = readU16(self.data, cur);
+            if (ci > 0 and ep < end_pts.items[ci - 1]) return error.InvalidGlyph;
             try end_pts.append(allocator, ep);
             cur += 2;
         }
@@ -309,6 +358,7 @@ pub const TrueTypeFont = struct {
         if (cur + 2 > self.data.len) return error.OutOfBounds;
         const instruction_len = readU16(self.data, cur);
         cur += 2 + instruction_len;
+        if (cur > self.data.len) return error.OutOfBounds;
 
         // Read flags
         var flags: std.ArrayList(u8) = .empty;
@@ -323,47 +373,48 @@ pub const TrueTypeFont = struct {
                 if (cur >= self.data.len) return error.OutOfBounds;
                 const repeat = self.data[cur];
                 cur += 1;
+                if (flags.items.len + repeat > total_points) return error.InvalidGlyph;
                 for (0..repeat) |_| {
                     try flags.append(allocator, f);
                 }
             }
         }
 
-        // Read coordinates
-        var xs: std.ArrayList(i16) = .empty;
+        // Read coordinates in i32 to prevent i16 delta sum overflow
+        var xs: std.ArrayList(i32) = .empty;
         defer xs.deinit(allocator);
-        var cur_x: i16 = 0;
+        var cur_x: i32 = 0;
 
         for (flags.items) |f| {
             if ((f & 0x02) != 0) {
                 if (cur >= self.data.len) return error.OutOfBounds;
                 const b = self.data[cur];
                 cur += 1;
-                const dx: i16 = if ((f & 0x10) != 0) @as(i16, b) else -@as(i16, b);
+                const dx: i32 = if ((f & 0x10) != 0) @as(i32, b) else -@as(i32, b);
                 cur_x += dx;
             } else if ((f & 0x10) == 0) {
                 if (cur + 2 > self.data.len) return error.OutOfBounds;
-                const dx = readI16(self.data, cur);
+                const dx: i32 = readI16(self.data, cur);
                 cur += 2;
                 cur_x += dx;
             }
             try xs.append(allocator, cur_x);
         }
 
-        var ys: std.ArrayList(i16) = .empty;
+        var ys: std.ArrayList(i32) = .empty;
         defer ys.deinit(allocator);
-        var cur_y: i16 = 0;
+        var cur_y: i32 = 0;
 
         for (flags.items) |f| {
             if ((f & 0x04) != 0) {
                 if (cur >= self.data.len) return error.OutOfBounds;
                 const b = self.data[cur];
                 cur += 1;
-                const dy: i16 = if ((f & 0x20) != 0) @as(i16, b) else -@as(i16, b);
+                const dy: i32 = if ((f & 0x20) != 0) @as(i32, b) else -@as(i32, b);
                 cur_y += dy;
             } else if ((f & 0x20) == 0) {
                 if (cur + 2 > self.data.len) return error.OutOfBounds;
-                const dy = readI16(self.data, cur);
+                const dy: i32 = readI16(self.data, cur);
                 cur += 2;
                 cur_y += dy;
             }
@@ -376,6 +427,7 @@ pub const TrueTypeFont = struct {
 
         var start_pt: usize = 0;
         for (end_pts.items) |end_pt| {
+            if (end_pt < start_pt or end_pt >= flags.items.len) return error.InvalidGlyph;
             const count = end_pt - start_pt + 1;
             if (count < 2) {
                 start_pt = end_pt + 1;
@@ -454,14 +506,25 @@ pub const TrueTypeFont = struct {
 };
 
 test "truetype table parser" {
-    const fake_ttf = [_]u8{0} ** 64;
-    const font = TrueTypeFont.init(&fake_ttf);
+    const invalid_ttf = [_]u8{0} ** 64;
+    try std.testing.expect(TrueTypeFont.init(&invalid_ttf) == null);
+
+    var valid_ttf = [_]u8{0} ** 64;
+    valid_ttf[0] = 0x00;
+    valid_ttf[1] = 0x01;
+    valid_ttf[2] = 0x00;
+    valid_ttf[3] = 0x00;
+    const font = TrueTypeFont.init(&valid_ttf);
     try std.testing.expect(font != null);
 }
 
-test "truetype cmap format 4 idRangeOffset" {
+test "truetype cmap format 4 idRangeOffset and negative idDelta wrap" {
     // Construct a synthetic TrueType font buffer with cmap format 4 and idRangeOffset
     var buf: [512]u8 = [_]u8{0} ** 512;
+    buf[0] = 0x00;
+    buf[1] = 0x01;
+    buf[2] = 0x00;
+    buf[3] = 0x00; // sfntVersion 0x00010000
     // 1 table: cmap
     buf[4] = 0; buf[5] = 1; // numTables = 1
     // Table entry: tag "cmap" = 0x636d6170
@@ -478,24 +541,28 @@ test "truetype cmap format 4 idRangeOffset" {
     // Subtable at 44: format 4
     buf[44] = 0; buf[45] = 4; // format 4
     buf[46] = 0; buf[47] = 100; // length
-    // segCountX2 = 4 (2 segments: seg 0: 'A'..'A', seg 1: 0xFFFF..0xFFFF)
-    buf[50] = 0; buf[51] = 4;
+    // segCountX2 = 6 (3 segments: seg 0: 'A'..'A', seg 1: 'C'..'C' with negative delta wrap, seg 2: 0xFFFF..0xFFFF)
+    buf[50] = 0; buf[51] = 6;
 
-    // endCode at 44 + 14 = 58: seg 0 end = 'A' (65), seg 1 end = 0xFFFF
-    buf[58] = 0; buf[59] = 65;
-    buf[60] = 0xFF; buf[61] = 0xFF;
-    // reservedPad at 62: 0, 0
-    // startCode at 64: seg 0 start = 'A' (65), seg 1 start = 0xFFFF
-    buf[64] = 0; buf[65] = 65;
-    buf[66] = 0xFF; buf[67] = 0xFF;
-    // idDelta at 68: seg 0 delta = 10, seg 1 delta = 1
-    buf[68] = 0; buf[69] = 10;
-    buf[70] = 0; buf[71] = 1;
-    // idRangeOffset at 72: seg 0 ro = 4 (points to 72 + 4 = 76), seg 1 ro = 0
-    buf[72] = 0; buf[73] = 4;
-    buf[74] = 0; buf[75] = 0;
-    // glyphIdArray at 76: glyph_val for 'A' = 42
-    buf[76] = 0; buf[77] = 42;
+    // endCode at 44 + 14 = 58
+    buf[58] = 0; buf[59] = 65; // 'A'
+    buf[60] = 0; buf[61] = 67; // 'C'
+    buf[62] = 0xFF; buf[63] = 0xFF;
+    // reservedPad at 64..65 = 0
+    // startCode at 66
+    buf[66] = 0; buf[67] = 65;
+    buf[68] = 0; buf[69] = 67;
+    buf[70] = 0xFF; buf[71] = 0xFF;
+    // idDelta at 72: seg 0 delta = +10, seg 1 delta = -100 (0xFF9C -> wraps mod 65536 without panic!), seg 2 delta = 1
+    buf[72] = 0; buf[73] = 10;
+    buf[74] = 0xFF; buf[75] = 0x9C; // -100
+    buf[76] = 0; buf[77] = 1;
+    // idRangeOffset at 78: seg 0 ro = 6 (points to 78 + 6 = 84), seg 1 ro = 0, seg 2 ro = 0
+    buf[78] = 0; buf[79] = 6;
+    buf[80] = 0; buf[81] = 0;
+    buf[82] = 0; buf[83] = 0;
+    // glyphIdArray at 84: glyph_val for 'A' = 42
+    buf[84] = 0; buf[85] = 42;
 
     const font = TrueTypeFont.init(&buf).?;
     const gid = font.mapCharToGlyph('A');
@@ -503,12 +570,20 @@ test "truetype cmap format 4 idRangeOffset" {
     // (glyph_val 42 + delta 10) = 52
     try std.testing.expectEqual(@as(u16, 52), gid.?);
 
+    // Negative delta wrap: (67 - 100) mod 65536 = 65503
+    const gid_c = font.mapCharToGlyph('C');
+    try std.testing.expectEqual(@as(?u16, 65503), gid_c);
+
     // Unmapped character returns null
     try std.testing.expect(font.mapCharToGlyph('B') == null);
 }
 
 test "truetype advance width metrics" {
     var buf: [256]u8 = [_]u8{0} ** 256;
+    buf[0] = 0x00;
+    buf[1] = 0x01;
+    buf[2] = 0x00;
+    buf[3] = 0x00;
     buf[4] = 0; buf[5] = 2; // numTables = 2
     // table 0: "hhea" = 0x68686561 at offset 64
     buf[12] = 'h'; buf[13] = 'h'; buf[14] = 'e'; buf[15] = 'a';
@@ -531,6 +606,80 @@ test "truetype advance width metrics" {
     try std.testing.expectEqual(@as(f64, 750.0), font.getAdvanceWidth(1));
     // gid >= numberOfHMetrics uses last entry (gid 1: 750.0)
     try std.testing.expectEqual(@as(f64, 750.0), font.getAdvanceWidth(5));
+}
+
+test "truetype propagates OutOfMemory from getGlyphForIndex and tryGetGlyphForUnicode" {
+    // Minimal TrueType with head(short loca), loca, glyf(simple 1-contour glyph at gid 1), cmap(format 0 mapping 'A'->1)
+    var buf = [_]u8{0} ** 512;
+    buf[0] = 0x00; buf[1] = 0x01; buf[2] = 0x00; buf[3] = 0x00;
+    buf[4] = 0; buf[5] = 4; // 4 tables
+    // Table 0: head @ 80
+    @memcpy(buf[12..16], "head"); buf[23] = 80;
+    // Table 1: loca @ 140
+    @memcpy(buf[28..32], "loca"); buf[39] = 140;
+    // Table 2: glyf @ 160
+    @memcpy(buf[44..48], "glyf"); buf[55] = 160;
+    // Table 3: cmap @ 200
+    @memcpy(buf[60..64], "cmap"); buf[71] = 200;
+
+    // head: unitsPerEm = 1000, indexToLocFormat = 0 (short)
+    buf[80 + 18] = 0x03; buf[80 + 19] = 0xE8;
+    // loca (short, /2): gid 0: 0..0, gid 1: 0..24 (word values 0, 0, 12)
+    buf[140 + 4] = 0; buf[140 + 5] = 12;
+
+    // glyf @ 160: 1 contour, 3 points (endPt=2), instrLen=0, 3 flags=0x01|0x02|0x04|0x10|0x20 (0x37), 3 dx, 3 dy
+    buf[160] = 0; buf[161] = 1; // numContours = 1
+    buf[170] = 0; buf[171] = 2; // endPtsOfContours[0] = 2
+    buf[172] = 0; buf[173] = 0; // instructionLength = 0
+    buf[174] = 0x37; buf[175] = 0x37; buf[176] = 0x37; // flags
+    buf[177] = 10; buf[178] = 20; buf[179] = 30; // xs
+    buf[180] = 10; buf[181] = 20; buf[182] = 30; // ys
+
+    // cmap @ 200: 1 subtable (plat=1, enc=0, offset=12 -> 212), format 0 mapping 'A' (65) -> 1
+    buf[202] = 0; buf[203] = 1;
+    buf[204] = 0; buf[205] = 1; buf[206] = 0; buf[207] = 0;
+    buf[208] = 0; buf[209] = 0; buf[210] = 0; buf[211] = 12;
+    buf[212] = 0; buf[213] = 0; // format 0
+    buf[218 + 'A'] = 1;
+
+    const font = TrueTypeFont.init(&buf).?;
+    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+    try std.testing.expectError(error.OutOfMemory, font.getGlyphForIndex(1, failing.allocator()));
+    var failing2 = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
+    try std.testing.expectError(error.OutOfMemory, font.tryGetGlyphForUnicode('A', failing2.allocator()));
+}
+
+test "truetype composite glyph recursion bomb terminates within bounded budget" {
+    // Construct a self-recursive composite glyph (gid 1) referencing itself 16 times per level.
+    // Without a component expansion budget, depth 8 would perform 16^8 = 4.29e9 recursive calls.
+    var buf = [_]u8{0} ** 512;
+    buf[0] = 0x00; buf[1] = 0x01; buf[2] = 0x00; buf[3] = 0x00;
+    buf[4] = 0; buf[5] = 3; // head, loca, glyf
+    @memcpy(buf[12..16], "head"); buf[23] = 64;
+    @memcpy(buf[28..32], "loca"); buf[39] = 128;
+    @memcpy(buf[44..48], "glyf"); buf[55] = 160;
+
+    buf[64 + 18] = 0x03; buf[64 + 19] = 0xE8; // unitsPerEm = 1000, short loca
+    // loca (short, /2): gid 0: 0..0, gid 1: 0..106 (word 53)
+    buf[128 + 4] = 0; buf[128 + 5] = 53;
+
+    // glyf @ 160: numContours = -1 (composite), 16 self-referencing components (6 bytes each = 96 bytes)
+    buf[160] = 0xFF; buf[161] = 0xFF;
+    for (0..16) |k| {
+        const off = 170 + k * 6;
+        const flags: u16 = if (k < 15) 0x0022 else 0x0002; // MORE_COMPONENTS | ARGS_ARE_XY_VALUES
+        buf[off] = @truncate(flags >> 8);
+        buf[off + 1] = @truncate(flags);
+        buf[off + 2] = 0;
+        buf[off + 3] = 1; // comp_gid = 1 (self!)
+        buf[off + 4] = 0;
+        buf[off + 5] = 0;
+    }
+
+    const font = TrueTypeFont.init(&buf).?;
+    const outline = try font.getGlyphForIndex(1, std.testing.allocator);
+    defer std.testing.allocator.free(outline.segments);
+    try std.testing.expectEqual(@as(usize, 0), outline.segments.len);
 }
 
 
