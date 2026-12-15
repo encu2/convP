@@ -135,24 +135,21 @@ pub fn parseArgsFromSlice(allocator: std.mem.Allocator, argv: []const []const u8
     return opts;
 }
 
-pub fn parseArgs(allocator: std.mem.Allocator) !CliOptions {
-    const raw_args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, raw_args);
-
-    const slice = if (raw_args.len > 1) raw_args[1..] else raw_args[0..0];
-    // argsAlloc yields []const [:0]u8; build temporary []const []const u8 view
-    const views = try allocator.alloc([]const u8, slice.len);
-    defer allocator.free(views);
-    for (slice, 0..) |s, idx| views[idx] = s;
+pub fn parseArgs(allocator: std.mem.Allocator, args: std.process.Args, arena: std.mem.Allocator) !CliOptions {
+    const slice = try args.toSlice(arena);
+    const argv = if (slice.len > 1) slice[1..] else slice[0..0];
+    // Args.toSlice yields []const [:0]const u8; build temporary []const []const u8 view
+    const views = try arena.alloc([]const u8, argv.len);
+    for (argv, 0..) |s, idx| views[idx] = s;
 
     return parseArgsFromSlice(allocator, views);
 }
 
-fn writeStdout(bytes: []const u8) void {
-    std.fs.File.stdout().writeAll(bytes) catch {};
+fn writeStdout(io: std.Io, bytes: []const u8) void {
+    std.Io.File.stdout().writeStreamingAll(io, bytes) catch {};
 }
 
-fn printUsage() void {
+fn printUsage(io: std.Io) void {
     const usage =
         \\convP - High-Performance Pure Zig PDF to PNG Converter
         \\
@@ -183,7 +180,7 @@ fn printUsage() void {
         \\  - Parallel lossless Deflate LZ77 / Adler32 / CRC32 chunked PNG generation
         \\
     ;
-    writeStdout(usage);
+    writeStdout(io, usage);
 }
 
 pub fn formatOutputFilename(
@@ -202,7 +199,7 @@ pub fn formatOutputFilename(
             out[0 .. out.len - 4]
         else
             out;
-        return std.fmt.allocPrint(allocator, "{s}_page_{}.png", .{ base, page_num });
+        return allocator.print("{s}_page_{}.png", .{ base, page_num });
     }
 
     const input_base = if (std.mem.endsWith(u8, input_path, ".pdf"))
@@ -211,14 +208,15 @@ pub fn formatOutputFilename(
         input_path;
 
     if (total_pages == 1 and !is_multi_page_job) {
-        return std.fmt.allocPrint(allocator, "{s}.png", .{input_base});
+        return allocator.print("{s}.png", .{input_base});
     } else {
-        return std.fmt.allocPrint(allocator, "{s}_page_{}.png", .{ input_base, page_num });
+        return allocator.print("{s}_page_{}.png", .{ input_base, page_num });
     }
 }
 
 pub fn renderSinglePage(
     allocator: std.mem.Allocator,
+    io: std.Io,
     doc: *PdfDocument,
     page: pdf_parser.Page,
     output_path: []const u8,
@@ -227,15 +225,15 @@ pub fn renderSinglePage(
     prast: *ParallelRasterizer,
     png_pool: ?*png.PngPoolHandle,
 ) !void {
-    const start_time = std.time.nanoTimestamp();
+    const start_time = std.Io.Clock.now(.awake, io);
 
     // 1. Interpret Content Stream into Vector Display List
     var interp = try Interpreter.init(allocator, doc, page, dpi);
     defer interp.deinit();
 
-    const t_interp_start = std.time.nanoTimestamp();
+    const t_interp_start = std.Io.Clock.now(.awake, io);
     const commands = try interp.interpret();
-    const t_interp_end = std.time.nanoTimestamp();
+    const t_interp_end = std.Io.Clock.now(.awake, io);
     const width = interp.pixel_width;
     const height = interp.pixel_height;
 
@@ -271,16 +269,16 @@ pub fn renderSinglePage(
             img_count,
             batch_height,
             @as(f64, @floatFromInt(batch_pixels_len)) / (1024.0 * 1024.0),
-            @as(f64, @floatFromInt(t_interp_end - t_interp_start)) / 1_000_000_000.0,
+            @as(f64, @floatFromInt(t_interp_start.durationTo(t_interp_end).nanoseconds)) / 1_000_000_000.0,
         });
     }
 
     // 3. Open output PNG file
-    const out_file = try std.fs.cwd().createFile(output_path, .{});
-    defer out_file.close();
+    const out_file = try std.Io.Dir.cwd().createFile(io, output_path, .{});
+    defer out_file.close(io);
 
     // 4. Initialize Streaming PNG Writer (reusing session worker pool if provided)
-    var png_writer = try StreamingPngWriter.initWithPool(allocator, out_file, width, height, .rgb, dpi, png_pool);
+    var png_writer = try StreamingPngWriter.initWithPool(allocator, io, out_file, width, height, .rgb, dpi, png_pool);
     defer png_writer.deinit();
 
     // 5. Ensure persistent worker contexts accommodate current page dimensions
@@ -301,23 +299,23 @@ pub fn renderSinglePage(
         const cur_batch_h = @min(batch_height, height - y);
         const cur_pixels = batch_pixels[0 .. @as(usize, width) * @as(usize, cur_batch_h) * 3];
 
-        const t0 = std.time.nanoTimestamp();
+        const t0 = std.Io.Clock.now(.awake, io);
         try prast.renderPageRange(commands, cur_pixels, y, cur_batch_h);
-        const t1 = std.time.nanoTimestamp();
-        total_rast_ns += (t1 - t0);
+        const t1 = std.Io.Clock.now(.awake, io);
+        total_rast_ns += @as(i128, t0.durationTo(t1).nanoseconds);
 
         try png_writer.writeBatch(cur_pixels, cur_batch_h);
-        const t2 = std.time.nanoTimestamp();
-        total_png_ns += (t2 - t1);
+        const t2 = std.Io.Clock.now(.awake, io);
+        total_png_ns += @as(i128, t1.durationTo(t2).nanoseconds);
 
         y += cur_batch_h;
     }
 
     // 7. Finish PNG stream
-    const t_fin0 = std.time.nanoTimestamp();
+    const t_fin0 = std.Io.Clock.now(.awake, io);
     try png_writer.finish();
-    const t_fin1 = std.time.nanoTimestamp();
-    total_png_ns += (t_fin1 - t_fin0);
+    const t_fin1 = std.Io.Clock.now(.awake, io);
+    total_png_ns += @as(i128, t_fin0.durationTo(t_fin1).nanoseconds);
 
     if (verbose) {
         std.debug.print(
@@ -331,12 +329,12 @@ pub fn renderSinglePage(
         });
     }
 
-    const end_time = std.time.nanoTimestamp();
-    const elapsed_ns = end_time - start_time;
+    const end_time = std.Io.Clock.now(.awake, io);
+    const elapsed_ns: i128 = @as(i128, start_time.durationTo(end_time).nanoseconds);
     const elapsed_sec = @as(f64, @floatFromInt(elapsed_ns)) / 1_000_000_000.0;
     const total_pixels = @as(u64, width) * @as(u64, height);
     const mp_sec = if (elapsed_sec > 0.0) (@as(f64, @floatFromInt(total_pixels)) / 1_000_000.0) / elapsed_sec else 0.0;
-    const out_size = (try out_file.stat()).size;
+    const out_size = png_writer.bytes_written;
 
     std.debug.print(
         \\[convP] Page {} converted:
@@ -356,8 +354,41 @@ pub fn renderSinglePage(
     });
 }
 
+fn readInputFile(allocator: std.mem.Allocator, io: std.Io, input_path: []const u8) ![]u8 {
+    const file = try std.Io.Dir.cwd().openFile(io, input_path, .{ .allow_directory = false });
+    defer file.close(io);
+
+    if (file.stat(io)) |file_stat| {
+        if (file_stat.kind == .file and file_stat.size > 0) {
+            const file_size = std.math.cast(usize, file_stat.size) orelse return error.FileTooBig;
+            const buf = try allocator.alloc(u8, file_size);
+            if (file.readPositionalAll(io, buf, 0)) |bytes_read| {
+                if (bytes_read == file_size) return buf;
+                return allocator.realloc(buf, bytes_read) catch |err| {
+                    allocator.free(buf);
+                    return err;
+                };
+            } else |err| {
+                allocator.free(buf);
+                if (err != error.Unseekable) return err;
+            }
+        }
+    } else |err| {
+        if (err == error.Canceled) return err;
+    }
+
+    var read_buf: [16 * 1024]u8 = undefined;
+    var reader = file.readerStreaming(io, &read_buf);
+    return reader.interface.allocRemaining(allocator, .unlimited) catch |err| switch (err) {
+        error.ReadFailed => return reader.err.?,
+        error.OutOfMemory => return error.OutOfMemory,
+        error.StreamTooLong => return error.FileTooBig,
+    };
+}
+
 pub fn convertPdf(
     allocator: std.mem.Allocator,
+    io: std.Io,
     opts: CliOptions,
 ) !void {
     if (opts.dpi == 0 or opts.dpi > 100000) {
@@ -377,23 +408,16 @@ pub fn convertPdf(
     }
 
     const input_path = opts.input_path orelse {
-        printUsage();
+        printUsage(io);
         return;
     };
 
-    // 1. Read input PDF file
-    const file = try std.fs.cwd().openFile(input_path, .{});
-    defer file.close();
-
-    const file_size_u64 = try file.getEndPos();
-    const file_size = std.math.cast(usize, file_size_u64) orelse return error.FileTooBig;
-    const pdf_data = try allocator.alloc(u8, file_size);
+    // 1. Read input PDF file (fast single-alloc for regular files, streaming fallback for pipes/FIFOs)
+    const pdf_data = try readInputFile(allocator, io, input_path);
     defer allocator.free(pdf_data);
 
-    const bytes_read = try file.readAll(pdf_data);
-
     // 2. Parse PDF Document
-    var doc = try PdfDocument.init(allocator, pdf_data[0..bytes_read]);
+    var doc = try PdfDocument.init(allocator, pdf_data);
     defer doc.deinit();
 
     const total_pages = doc.pages.items.len;
@@ -433,7 +457,7 @@ pub fn convertPdf(
     }
 
     // 4. Initialize persistent CPU rasterizer & reusable PNG worker pool once for the entire session
-    var prast = try ParallelRasterizer.init(allocator, 0, 0);
+    var prast = try ParallelRasterizer.init(allocator, io, 0, 0);
     defer prast.deinit();
 
     var png_pool = png.PngPoolHandle{};
@@ -454,12 +478,13 @@ pub fn convertPdf(
         defer allocator.free(out_filename);
 
         const page = doc.pages.items[current_page - 1];
-        try renderSinglePage(allocator, &doc, page, out_filename, opts.dpi, opts.verbose, &prast, &png_pool);
+        try renderSinglePage(allocator, io, &doc, page, out_filename, opts.dpi, opts.verbose, &prast, &png_pool);
     }
 }
 
 pub fn convertPdfToPng(
     allocator: std.mem.Allocator,
+    io: std.Io,
     input_path: []const u8,
     output_path: []const u8,
     dpi: u32,
@@ -467,7 +492,7 @@ pub fn convertPdfToPng(
     verbose: bool,
 ) !void {
     if (page_num == 0) return error.InvalidPageNumber;
-    try convertPdf(allocator, .{
+    try convertPdf(allocator, io, .{
         .input_path = input_path,
         .output_path = output_path,
         .dpi = dpi,
@@ -476,28 +501,29 @@ pub fn convertPdfToPng(
     });
 }
 
-fn runCli(allocator: std.mem.Allocator) !void {
-    var opts = try parseArgs(allocator);
+fn runCli(allocator: std.mem.Allocator, io: std.Io, args: std.process.Args, arena: std.mem.Allocator) !void {
+    var opts = try parseArgs(allocator, args, arena);
     defer opts.deinit(allocator);
 
     if (opts.show_help) {
-        printUsage();
+        printUsage(io);
         return;
     }
     if (opts.show_version) {
-        writeStdout("convP " ++ VERSION ++ "\n");
+        writeStdout(io, "convP " ++ VERSION ++ "\n");
         return;
     }
 
-    try convertPdf(allocator, opts);
+    try convertPdf(allocator, io, opts);
 }
 
-pub fn main() void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    const allocator = gpa.allocator();
+pub fn main(init: std.process.Init) u8 {
+    const allocator = init.gpa;
+    const io = init.io;
+    const arena = init.arena.allocator();
+    const args = init.minimal.args;
 
-    var exit_code: u8 = 0;
-    runCli(allocator) catch |err| {
+    runCli(allocator, io, args, arena) catch |err| {
         switch (err) {
             error.UnknownOption,
             error.UnexpectedArgument,
@@ -513,13 +539,10 @@ pub fn main() void {
                 std.debug.print("Error: {s}\n", .{@errorName(err)});
             },
         }
-        exit_code = 1;
+        return 1;
     };
 
-    _ = gpa.deinit();
-    if (exit_code != 0) {
-        std.process.exit(exit_code);
-    }
+    return 0;
 }
 
 test {
@@ -575,6 +598,7 @@ test "formatOutputFilename multi page doc" {
 
 test "lossless roundtrip decode of rendered fixture PDFs" {
     const alloc = std.testing.allocator;
+    const io = std.testing.io;
     const fixture_names = [_][]const u8{
         "test_shapes.pdf",
         "test_text.pdf",
@@ -585,20 +609,20 @@ test "lossless roundtrip decode of rendered fixture PDFs" {
     };
 
     const tmp_out = "test_fixture_roundtrip_tmp.png";
-    defer std.fs.cwd().deleteFile(tmp_out) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, tmp_out) catch {};
 
     var tested: usize = 0;
     for (fixture_names) |name| {
-        const bundled = try std.fmt.allocPrint(alloc, "tests/fixtures/{s}", .{name});
+        const bundled = try alloc.print("tests/fixtures/{s}", .{name});
         defer alloc.free(bundled);
 
         const resolved_path: []const u8 = blk: {
-            if (std.fs.cwd().openFile(bundled, .{})) |f| {
-                f.close();
+            if (std.Io.Dir.cwd().openFile(io, bundled, .{})) |f| {
+                f.close(io);
                 break :blk bundled;
             } else |_| {}
-            if (std.fs.cwd().openFile(name, .{})) |f| {
-                f.close();
+            if (std.Io.Dir.cwd().openFile(io, name, .{})) |f| {
+                f.close(io);
                 break :blk name;
             } else |err| {
                 if (err == error.FileNotFound) continue;
@@ -609,16 +633,16 @@ test "lossless roundtrip decode of rendered fixture PDFs" {
         tested += 1;
 
         // Determine page count so multi-page fixtures verify EVERY page
-        const pdf_bytes = try std.fs.cwd().readFileAlloc(alloc, resolved_path, 32 * 1024 * 1024);
+        const pdf_bytes = try std.Io.Dir.cwd().readFileAlloc(io, resolved_path, alloc, .limited(32 * 1024 * 1024));
         defer alloc.free(pdf_bytes);
         var doc = try PdfDocument.init(alloc, pdf_bytes);
         const page_count = doc.pages.items.len;
         doc.deinit();
 
         for (1..page_count + 1) |pnum| {
-            try convertPdfToPng(alloc, resolved_path, tmp_out, 72, @intCast(pnum), false);
+            try convertPdfToPng(alloc, io, resolved_path, tmp_out, 72, @intCast(pnum), false);
 
-            const file_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_out, 16 * 1024 * 1024);
+            const file_bytes = try std.Io.Dir.cwd().readFileAlloc(io, tmp_out, alloc, .limited(16 * 1024 * 1024));
             defer alloc.free(file_bytes);
 
             const decoded = try png.decodePng(alloc, file_bytes);
@@ -634,6 +658,7 @@ test "lossless roundtrip decode of rendered fixture PDFs" {
 
 test "CLI argument validation and convertPdfToPng page_num=0 rejection" {
     const alloc = std.testing.allocator;
+    const io = std.testing.io;
 
     // Unknown flags must be rejected
     try std.testing.expectError(error.UnknownOption, parseArgsFromSlice(alloc, &.{ "in.pdf", "--bogus" }));
@@ -679,8 +704,8 @@ test "CLI argument validation and convertPdfToPng page_num=0 rejection" {
     }
 
     // convertPdfToPng must reject page_num == 0 instead of underflowing (0 - 1)
-    try std.testing.expectError(error.InvalidPageNumber, convertPdfToPng(alloc, "nonexistent.pdf", "out.png", 72, 0, false));
-    try std.testing.expectError(error.InvalidDpi, convertPdf(alloc, .{ .input_path = "nonexistent.pdf", .dpi = 0 }));
+    try std.testing.expectError(error.InvalidPageNumber, convertPdfToPng(alloc, io, "nonexistent.pdf", "out.png", 72, 0, false));
+    try std.testing.expectError(error.InvalidDpi, convertPdf(alloc, io, .{ .input_path = "nonexistent.pdf", .dpi = 0 }));
 }
 
 test "multi-page rendering does not accumulate stream/image buffers in doc.arena" {
@@ -697,7 +722,7 @@ test "multi-page rendering does not accumulate stream/image buffers in doc.arena
         list: *std.ArrayList(u8),
         a: std.mem.Allocator,
         fn write(ctx: *anyopaque, chunk: []const u8) anyerror!void {
-            const c: *@This() = @alignCast(@ptrCast(ctx));
+            const c: *@This() = @ptrCast(@alignCast(ctx));
             try c.list.appendSlice(c.a, chunk);
         }
     };
@@ -709,13 +734,12 @@ test "multi-page rendering does not accumulate stream/image buffers in doc.arena
     try comp.finish();
 
     const page_stream = "q 20 0 0 20 0 0 cm /Im0 Do Q BI /W 2 /H 1 /CS /RGB /BPC 8 ID \xff\x00\x00\x00\xff\x00 EI\n";
-    const img_obj = try std.fmt.allocPrint(
-        alloc,
+    const img_obj = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {d} >>\nstream\n{s}\nendstream",
         .{ compressed.items.len, compressed.items },
     );
     defer alloc.free(img_obj);
-    const content_obj = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ page_stream.len, page_stream });
+    const content_obj = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ page_stream.len, page_stream });
     defer alloc.free(content_obj);
 
     const objs = [_][]const u8{
@@ -735,22 +759,22 @@ test "multi-page rendering does not accumulate stream/image buffers in doc.arena
     var offsets: [objs.len]usize = undefined;
     for (objs, 0..) |body, idx| {
         offsets[idx] = pdf_buf.items.len;
-        const header = try std.fmt.allocPrint(alloc, "{d} 0 obj\n", .{idx + 1});
+        const header = try alloc.print("{d} 0 obj\n", .{idx + 1});
         defer alloc.free(header);
         try pdf_buf.appendSlice(alloc, header);
         try pdf_buf.appendSlice(alloc, body);
         try pdf_buf.appendSlice(alloc, "\nendobj\n");
     }
     const xref_off = pdf_buf.items.len;
-    const xref_hdr = try std.fmt.allocPrint(alloc, "xref\n0 {d}\n0000000000 65535 f \n", .{objs.len + 1});
+    const xref_hdr = try alloc.print("xref\n0 {d}\n0000000000 65535 f \n", .{objs.len + 1});
     defer alloc.free(xref_hdr);
     try pdf_buf.appendSlice(alloc, xref_hdr);
     for (offsets) |off| {
-        const line = try std.fmt.allocPrint(alloc, "{d:0>10} 00000 n \n", .{off});
+        const line = try alloc.print("{d:0>10} 00000 n \n", .{off});
         defer alloc.free(line);
         try pdf_buf.appendSlice(alloc, line);
     }
-    const trailer = try std.fmt.allocPrint(alloc, "trailer\n<< /Size {d} /Root 1 0 R >>\nstartxref\n{d}\n%%EOF\n", .{ objs.len + 1, xref_off });
+    const trailer = try alloc.print("trailer\n<< /Size {d} /Root 1 0 R >>\nstartxref\n{d}\n%%EOF\n", .{ objs.len + 1, xref_off });
     defer alloc.free(trailer);
     try pdf_buf.appendSlice(alloc, trailer);
 
@@ -779,3 +803,33 @@ test "multi-page rendering does not accumulate stream/image buffers in doc.arena
     try std.testing.expectEqual(cap_after_p1, cap_after_p4);
 }
 
+test "truncated and non-PDF bytes fail closed" {
+    const alloc = std.testing.allocator;
+    const cases = [_][]const u8{
+        "",
+        "NOT A PDF AT ALL",
+        "%PDF-1.4\n1 0 obj\n<< >>\nendobj\n",
+    };
+    for (cases) |bytes| {
+        try std.testing.expectError(error.MissingStartXRef, PdfDocument.init(alloc, bytes));
+    }
+}
+
+test "readInputFile rejects directories and handles empty regular files" {
+    const alloc = std.testing.allocator;
+    const io = std.testing.io;
+
+    try std.testing.expectError(error.IsDir, readInputFile(alloc, io, "."));
+
+    const tmp_empty = "test_empty_input_tmp.pdf";
+    {
+        const f = try std.Io.Dir.cwd().createFile(io, tmp_empty, .{});
+        f.close(io);
+    }
+    defer std.Io.Dir.cwd().deleteFile(io, tmp_empty) catch {};
+
+    const bytes = try readInputFile(alloc, io, tmp_empty);
+    defer alloc.free(bytes);
+    try std.testing.expectEqual(@as(usize, 0), bytes.len);
+    try std.testing.expectError(error.MissingStartXRef, convertPdf(alloc, io, .{ .input_path = tmp_empty }));
+}

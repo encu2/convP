@@ -131,7 +131,7 @@ test "adler32 simd matches scalar across NMAX and max-byte overflow stress" {
 
     // Explicit test when s1_a == 0 (sum(D1) == 65520 -> s1 == (1 + 65520) % 65521 == 0)
     // 65520 = 255 * 256 + 240
-    var zero_s1_buf: [257]u8 = [_]u8{255} ** 257;
+    var zero_s1_buf: [257]u8 = @splat(255);
     zero_s1_buf[256] = 240;
     const hz1 = Adler32.hash(&zero_s1_buf);
     try std.testing.expectEqual(@as(u32, 0), hz1 & 0xFFFF);

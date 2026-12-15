@@ -148,29 +148,29 @@ fn aglNameToUnicode(name: []const u8) ?u32 {
         if (std.fmt.parseInt(u32, name[1..], 16)) |cp| return cp else |_| {}
     }
     const kv = [_]struct { []const u8, u32 }{
-        .{ "space", 0x0020 },        .{ "exclam", 0x0021 },       .{ "quotedbl", 0x0022 },
-        .{ "numbersign", 0x0023 },   .{ "dollar", 0x0024 },       .{ "percent", 0x0025 },
-        .{ "ampersand", 0x0026 },    .{ "quotesingle", 0x0027 },  .{ "parenleft", 0x0028 },
-        .{ "parenright", 0x0029 },   .{ "asterisk", 0x002A },     .{ "plus", 0x002B },
-        .{ "comma", 0x002C },        .{ "hyphen", 0x002D },       .{ "period", 0x002E },
-        .{ "slash", 0x002F },        .{ "zero", 0x0030 },         .{ "one", 0x0031 },
-        .{ "two", 0x0032 },          .{ "three", 0x0033 },        .{ "four", 0x0034 },
-        .{ "five", 0x0035 },         .{ "six", 0x0036 },          .{ "seven", 0x0037 },
-        .{ "eight", 0x0038 },        .{ "nine", 0x0039 },         .{ "colon", 0x003A },
-        .{ "semicolon", 0x003B },    .{ "less", 0x003C },         .{ "equal", 0x003D },
-        .{ "greater", 0x003E },      .{ "question", 0x003F },     .{ "at", 0x0040 },
-        .{ "bracketleft", 0x005B },  .{ "backslash", 0x005C },    .{ "bracketright", 0x005D },
-        .{ "asciicircum", 0x005E },  .{ "underscore", 0x005F },   .{ "grave", 0x0060 },
-        .{ "braceleft", 0x007B },    .{ "bar", 0x007C },          .{ "braceright", 0x007D },
-        .{ "asciitilde", 0x007E },   .{ "bullet", 0x2022 },       .{ "endash", 0x2013 },
-        .{ "emdash", 0x2014 },       .{ "ellipsis", 0x2026 },     .{ "quoteleft", 0x2018 },
-        .{ "quoteright", 0x2019 },   .{ "quotedblleft", 0x201C }, .{ "quotedblright", 0x201D },
-        .{ "trademark", 0x2122 },    .{ "Euro", 0x20AC },         .{ "degree", 0x00B0 },
-        .{ "plusminus", 0x00B1 },    .{ "twosuperior", 0x00B2 },  .{ "threesuperior", 0x00B3 },
-        .{ "mu", 0x00B5 },           .{ "micro", 0x00B5 },        .{ "periodcentered", 0x00B7 },
-        .{ "multiply", 0x00D7 },     .{ "divide", 0x00F7 },       .{ "registered", 0x00AE },
-        .{ "copyright", 0x00A9 },    .{ "nbspace", 0x00A0 },      .{ "minus", 0x2212 },
-        .{ "fi", 0xFB01 },           .{ "fl", 0xFB02 },           .{ "Ohm", 0x03A9 },
+        .{ "space", 0x0020 },       .{ "exclam", 0x0021 },       .{ "quotedbl", 0x0022 },
+        .{ "numbersign", 0x0023 },  .{ "dollar", 0x0024 },       .{ "percent", 0x0025 },
+        .{ "ampersand", 0x0026 },   .{ "quotesingle", 0x0027 },  .{ "parenleft", 0x0028 },
+        .{ "parenright", 0x0029 },  .{ "asterisk", 0x002A },     .{ "plus", 0x002B },
+        .{ "comma", 0x002C },       .{ "hyphen", 0x002D },       .{ "period", 0x002E },
+        .{ "slash", 0x002F },       .{ "zero", 0x0030 },         .{ "one", 0x0031 },
+        .{ "two", 0x0032 },         .{ "three", 0x0033 },        .{ "four", 0x0034 },
+        .{ "five", 0x0035 },        .{ "six", 0x0036 },          .{ "seven", 0x0037 },
+        .{ "eight", 0x0038 },       .{ "nine", 0x0039 },         .{ "colon", 0x003A },
+        .{ "semicolon", 0x003B },   .{ "less", 0x003C },         .{ "equal", 0x003D },
+        .{ "greater", 0x003E },     .{ "question", 0x003F },     .{ "at", 0x0040 },
+        .{ "bracketleft", 0x005B }, .{ "backslash", 0x005C },    .{ "bracketright", 0x005D },
+        .{ "asciicircum", 0x005E }, .{ "underscore", 0x005F },   .{ "grave", 0x0060 },
+        .{ "braceleft", 0x007B },   .{ "bar", 0x007C },          .{ "braceright", 0x007D },
+        .{ "asciitilde", 0x007E },  .{ "bullet", 0x2022 },       .{ "endash", 0x2013 },
+        .{ "emdash", 0x2014 },      .{ "ellipsis", 0x2026 },     .{ "quoteleft", 0x2018 },
+        .{ "quoteright", 0x2019 },  .{ "quotedblleft", 0x201C }, .{ "quotedblright", 0x201D },
+        .{ "trademark", 0x2122 },   .{ "Euro", 0x20AC },         .{ "degree", 0x00B0 },
+        .{ "plusminus", 0x00B1 },   .{ "twosuperior", 0x00B2 },  .{ "threesuperior", 0x00B3 },
+        .{ "mu", 0x00B5 },          .{ "micro", 0x00B5 },        .{ "periodcentered", 0x00B7 },
+        .{ "multiply", 0x00D7 },    .{ "divide", 0x00F7 },       .{ "registered", 0x00AE },
+        .{ "copyright", 0x00A9 },   .{ "nbspace", 0x00A0 },      .{ "minus", 0x2212 },
+        .{ "fi", 0xFB01 },          .{ "fl", 0xFB02 },           .{ "Ohm", 0x03A9 },
     };
     for (kv) |entry| {
         if (std.mem.eql(u8, name, entry[0])) return entry[1];
@@ -440,7 +440,7 @@ pub const Interpreter = struct {
         fn_cache: *FnStreamCache,
     ) anyerror!Color {
         const tint = geom.safeClamp01(tint_raw);
-        var alt_out: [8]f64 = .{0.0} ** 8;
+        var alt_out: [8]f64 = @splat(0.0);
         if (try self.evaluateSeparationAlt(sep, tint, &alt_out, fn_cache)) {
             const nc: usize = @min(@as(usize, sep.alt_comps), alt_out.len);
             if (sep.alt_is_cmyk or nc == 4) {
@@ -607,14 +607,14 @@ pub const Interpreter = struct {
                     if (arg_stack.items.len >= 1) {
                         const cap_val = arg_stack.pop().?.int_val;
                         if (cap_val >= 0 and cap_val <= 2) {
-                            self.state.line_cap = @enumFromInt(@as(u8, @intCast(cap_val)));
+                            self.state.line_cap = @fromBackingInt(@as(u8, @intCast(cap_val)));
                         }
                     }
                 } else if (std.mem.eql(u8, op, "j")) {
                     if (arg_stack.items.len >= 1) {
                         const join_val = arg_stack.pop().?.int_val;
                         if (join_val >= 0 and join_val <= 2) {
-                            self.state.line_join = @enumFromInt(@as(u8, @intCast(join_val)));
+                            self.state.line_join = @fromBackingInt(@as(u8, @intCast(join_val)));
                         }
                     }
                 } else if (std.mem.eql(u8, op, "M")) {
@@ -629,7 +629,7 @@ pub const Interpreter = struct {
                     if (arg_stack.items.len >= 3) {
                         const phase_tok = arg_stack.items[arg_stack.items.len - 1];
                         const phase = if (phase_tok.token_type == .integer or phase_tok.token_type == .real) phase_tok.real_val else 0.0;
-                        var dashes: std.ArrayListUnmanaged(f64) = .{};
+                        var dashes: std.ArrayList(f64) = .empty;
                         var in_arr = false;
                         for (arg_stack.items[0 .. arg_stack.items.len - 1]) |it| {
                             if (it.token_type == .array_begin) {
@@ -1867,7 +1867,7 @@ pub const Interpreter = struct {
 
     fn renderInlineImage(self: *Interpreter, lexer: *Lexer) !void {
         const arena_alloc = self.arena.allocator();
-        var entries: std.ArrayListUnmanaged(types.DictEntry) = .{};
+        var entries: std.ArrayList(types.DictEntry) = .empty;
 
         // 1. Read key-value pairs until "ID" (allocated in per-page arena, not doc.arena)
         while (true) {
@@ -2186,7 +2186,7 @@ pub const Interpreter = struct {
                     const hival = idx_info.hival;
 
                     // Precompute 256-entry RGB palette LUT (evaluates Separation tintTransform once per entry)
-                    var pal_rgb: [256][3]u8 = [_][3]u8{.{ 0, 0, 0 }} ** 256;
+                    var pal_rgb: [256][3]u8 = @splat([3]u8{ 0, 0, 0 });
                     var fn_cache: FnStreamCache = .{};
                     defer fn_cache.deinit(self.allocator);
                     for (0..@min(hival + 1, 256)) |pi| {
@@ -2546,12 +2546,12 @@ pub const Interpreter = struct {
         }
         if (try self.resolveIntEntry(gs_dict, "LC")) |lc| {
             if (lc >= 0 and lc <= 2) {
-                self.state.line_cap = @enumFromInt(@as(u8, @intCast(lc)));
+                self.state.line_cap = @fromBackingInt(@as(u8, @intCast(lc)));
             }
         }
         if (try self.resolveIntEntry(gs_dict, "LJ")) |lj| {
             if (lj >= 0 and lj <= 2) {
-                self.state.line_join = @enumFromInt(@as(u8, @intCast(lj)));
+                self.state.line_join = @fromBackingInt(@as(u8, @intCast(lj)));
             }
         }
         if (try self.resolveRealEntry(gs_dict, "ML")) |ml| {
@@ -2565,7 +2565,7 @@ pub const Interpreter = struct {
                 const dash_obj = (try self.resolveObjectSoft(d_arr[0])) orelse d_arr[0];
                 if (dash_obj == .array) {
                     const arena_alloc = self.arena.allocator();
-                    var dashes: std.ArrayListUnmanaged(f64) = .{};
+                    var dashes: std.ArrayList(f64) = .empty;
                     for (dash_obj.array) |item| {
                         if (item.asReal()) |v| {
                             if (std.math.isFinite(v) and v >= 0.0) {
@@ -2964,7 +2964,7 @@ pub const Interpreter = struct {
     ) !void {
         const u = @as(f64, @floatFromInt(i)) / 255.0;
         const t = dom[0] + u * (dom[1] - dom[0]);
-        comp_buf.* = .{0.0} ** 16;
+        comp_buf.* = @splat(0.0);
         if (fn_obj) |fo| {
             try evaluateFunction(self.doc, fo, t, comp_buf[0..eval_comps], fn_cache, self.allocator, self.arena.allocator());
         } else {
@@ -3028,7 +3028,7 @@ pub const Interpreter = struct {
 
             var lum: f64 = 0.0;
             if (cs_info.sep) |sep| {
-                var alt_out: [8]f64 = .{0.0} ** 8;
+                var alt_out: [8]f64 = @splat(0.0);
                 if (try self.evaluateSeparationAlt(sep, comp_buf[0], &alt_out, &fn_cache)) {
                     const nc: usize = @min(@as(usize, sep.alt_comps), alt_out.len);
                     if (sep.alt_is_cmyk or nc == 4) {
@@ -3533,7 +3533,7 @@ fn buildTestPdf(alloc: std.mem.Allocator, objects: []const []const u8) ![]u8 {
     try out.appendSlice(alloc, "%PDF-1.4\n");
     for (objects, 1..) |body, idx| {
         try offsets.append(alloc, out.items.len);
-        const hdr = try std.fmt.allocPrint(alloc, "{d} 0 obj\n", .{idx});
+        const hdr = try alloc.print("{d} 0 obj\n", .{idx});
         defer alloc.free(hdr);
         try out.appendSlice(alloc, hdr);
         try out.appendSlice(alloc, body);
@@ -3541,17 +3541,16 @@ fn buildTestPdf(alloc: std.mem.Allocator, objects: []const []const u8) ![]u8 {
     }
 
     const xref_off = out.items.len;
-    const xref_hdr = try std.fmt.allocPrint(alloc, "xref\n0 {d}\n0000000000 65535 f \n", .{objects.len + 1});
+    const xref_hdr = try alloc.print("xref\n0 {d}\n0000000000 65535 f \n", .{objects.len + 1});
     defer alloc.free(xref_hdr);
     try out.appendSlice(alloc, xref_hdr);
     for (offsets.items) |off| {
-        const entry = try std.fmt.allocPrint(alloc, "{d:0>10} 00000 n \n", .{off});
+        const entry = try alloc.print("{d:0>10} 00000 n \n", .{off});
         defer alloc.free(entry);
         try out.appendSlice(alloc, entry);
     }
 
-    const trailer = try std.fmt.allocPrint(
-        alloc,
+    const trailer = try alloc.print(
         "trailer\n<< /Size {d} /Root 1 0 R >>\nstartxref\n{d}\n%%EOF\n",
         .{ objects.len + 1, xref_off },
     );
@@ -3567,7 +3566,7 @@ test "interpreter B, B*, b, b* emit both fill and stroke" {
         "30 0 20 20 re B*\n" ++
         "0 30 m 20 30 l 20 50 l b\n" ++
         "30 30 m 50 30 l 50 50 l b*\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
     const pdf = try buildTestPdf(alloc, &.{
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3591,7 +3590,7 @@ test "interpreter B, B*, b, b* emit both fill and stroke" {
 test "interpreter WinAnsi bullet 0x95 renders non-empty glyph" {
     const alloc = std.testing.allocator;
     const content = "BT /F1 12 Tf 10 50 Td (\\225) Tj ET\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
     const pdf = try buildTestPdf(alloc, &.{
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3617,7 +3616,7 @@ test "interpreter ImageMask polarity matches ISO 32000-1" {
     // 2x1 1-bit mask with byte 0x80 (pixel 0 = bit 1, pixel 1 = bit 0)
     // Default /Decode [0 1]: bit 0 paints (alpha=255), bit 1 is transparent (alpha=0)
     const content = "q 10 0 0 10 0 0 cm BI /W 2 /H 1 /IM true /BPC 1 ID \x80 EI Q\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
     const pdf = try buildTestPdf(alloc, &.{
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3644,9 +3643,9 @@ test "interpreter Form BBox clips fills and isolates unbalanced Q" {
     const alloc = std.testing.allocator;
     const page_content = "1 0 0 rg /Fm0 Do 0 0 10 10 re f\n";
     const form_content = "Q Q Q 0 0 100 100 re f\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ page_content.len, page_content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ page_content.len, page_content });
     defer alloc.free(obj4);
-    const obj5 = try std.fmt.allocPrint(alloc, "<< /Type /XObject /Subtype /Form /BBox [10 10 50 50] /Length {d} >>\nstream\n{s}endstream", .{ form_content.len, form_content });
+    const obj5 = try alloc.print("<< /Type /XObject /Subtype /Form /BBox [10 10 50 50] /Length {d} >>\nstream\n{s}endstream", .{ form_content.len, form_content });
     defer alloc.free(obj5);
     const pdf = try buildTestPdf(alloc, &.{
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3681,9 +3680,9 @@ test "interpreter FunctionType 0 sampled function and cs/scn + dashes" {
         "/Sh0 sh\n";
     // 2-sample RGB sampled function: sample 0 = (0, 255, 0), sample 1 = (0, 0, 255)
     const sample_data = "\x00\xff\x00\x00\x00\xff";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
-    const obj6 = try std.fmt.allocPrint(alloc, "<< /FunctionType 0 /Domain [0 1] /Range [0 1 0 1 0 1] /Size [2] /BitsPerSample 8 /Length {d} >>\nstream\n{s}endstream", .{ sample_data.len, sample_data });
+    const obj6 = try alloc.print("<< /FunctionType 0 /Domain [0 1] /Range [0 1 0 1 0 1] /Size [2] /BitsPerSample 8 /Length {d} >>\nstream\n{s}endstream", .{ sample_data.len, sample_data });
     defer alloc.free(obj6);
     const pdf = try buildTestPdf(alloc, &.{
         "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3721,7 +3720,7 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     //    while the next fill MUST receive the clip.
     {
         const content = "10 w 20 20 20 20 re W S 0 0 60 60 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3744,7 +3743,7 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     // 2. Empty clipping path (W n on empty path) must clip out subsequent fills completely
     {
         const content = "W n 1 0 0 rg 0 0 50 50 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3764,7 +3763,7 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     // 3. Invisible text rendering mode (3 Tr) must emit 0 draw commands
     {
         const content = "BT /F1 12 Tf 3 Tr 10 10 Td (Hidden OCR) Tj ET\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3784,7 +3783,7 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     // 4. Separation color space with FunctionType 2 tint transform (tint 1.0 -> pure red)
     {
         const content = "/CS1 cs 1.0 scn 0 0 50 50 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3808,7 +3807,7 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     // 5. Inverted RGB /Decode [1 0 1 0 1 0]: white input pixel (255,255,255) -> black (0,0,0)
     {
         const content = "q 50 0 0 50 0 0 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /D [1 0 1 0 1 0] ID \xff\xff\xff EI Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3831,7 +3830,7 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     // 6. Cyclic /ColorSpace resource must terminate safely without stack overflow
     {
         const content = "/CS1 cs 0 0 10 10 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3851,7 +3850,7 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     // 7. Huge MediaBox must return error.PageTooLarge instead of panicking in @intFromFloat
     {
         const content = "0 0 10 10 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3869,9 +3868,9 @@ test "interpreter adversarial edge cases: deferred W S, empty clip, Tr=3, Separa
     {
         const content = "q 10 0 0 10 0 0 cm /ImBad Do Q 1 0 0 rg 0 0 20 20 re f\n";
         const sof2 = "\xff\xd8\xff\xc2\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00\xff\xd9";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
-        const obj5 = try std.fmt.allocPrint(alloc, "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length {d} >>\nstream\n{s}\nendstream", .{ sof2.len, sof2 });
+        const obj5 = try alloc.print("<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length {d} >>\nstream\n{s}\nendstream", .{ sof2.len, sof2 });
         defer alloc.free(obj5);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3951,7 +3950,7 @@ test "interpreter inline image fixes: IM default BPC=1, array CS, truncated EI a
     // 1. BI /IM true without /BPC must default BPC to 1 (not 8)
     {
         const content = "q 10 0 0 10 0 0 cm BI /W 2 /H 1 /IM true ID \x80 EI Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3974,7 +3973,7 @@ test "interpreter inline image fixes: IM default BPC=1, array CS, truncated EI a
     // 2. Non-bare-name /CS [/I /RGB 1 <FF000000FF00>] uses 1 component/pixel and preserves subsequent fill
     {
         const content = "q 10 0 0 10 0 0 cm BI /W 2 /H 1 /CS [/I /RGB 1 <FF000000FF00>] /BPC 8 ID \x00\x01 EI Q 0 0 1 rg 0 0 5 5 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -3996,7 +3995,7 @@ test "interpreter inline image fixes: IM default BPC=1, array CS, truncated EI a
     // 3. Truncated inline image (exp > remaining) MUST still advance lexer past EI
     {
         const content = "BI /W 20 /H 20 /CS /RGB /BPC 8 ID \x00\x01 EI 1 0 0 rg 0 0 10 10 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4021,7 +4020,7 @@ test "interpreter inline image fixes: IM default BPC=1, array CS, truncated EI a
     // 4. Huge W near maxInt(i64) must NOT trigger (bits + 7)/8 integer overflow panic
     {
         const content = "BI /W 9223372036854775807 /H 1 /CS /G /BPC 1 ID \x00 EI 0 1 0 rg 0 0 10 10 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4051,16 +4050,14 @@ test "interpreter JPX fixes: no BPC!=8 double-unpack on main & SMask, general SM
     defer alloc.free(jpx_12bit);
 
     const content = "q 20 0 0 10 0 0 cm /Im1 Do Q\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
-    const obj5 = try std.fmt.allocPrint(
-        alloc,
+    const obj5 = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 4 /Filter /JPXDecode /SMask 6 0 R /Length {d} >>\nstream\n{s}\nendstream",
         .{ jpx_4bit.len, jpx_4bit },
     );
     defer alloc.free(obj5);
-    const obj6 = try std.fmt.allocPrint(
-        alloc,
+    const obj6 = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 16 /Filter /JPXDecode /Decode [0.2 0.8] /Length {d} >>\nstream\n{s}\nendstream",
         .{ jpx_12bit.len, jpx_12bit },
     );
@@ -4094,8 +4091,7 @@ test "interpreter JPX fixes: no BPC!=8 double-unpack on main & SMask, general SM
     // 2. 4-component JPX with omitted /ColorSpace must render as CMYK (not silently dropped!)
     const jpx_4ch = try buildMinimalJ2kTestCodestream(alloc, 2, 1, 4, 7); // 4-comp 8-bit
     defer alloc.free(jpx_4ch);
-    const obj5_4ch = try std.fmt.allocPrint(
-        alloc,
+    const obj5_4ch = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /Filter /JPXDecode /Length {d} >>\nstream\n{s}\nendstream",
         .{ jpx_4ch.len, jpx_4ch },
     );
@@ -4130,17 +4126,15 @@ test "interpreter Indexed Separation/DeviceN, Indexed /Decode, and cs/CS Table 7
         "/SepRed CS 0 10 m 10 10 l S\n" ++
         "q 10 0 0 10 0 0 cm /ImIdx Do Q\n" ++
         "q 10 0 0 10 20 0 cm /ImDevN Do Q\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
     const raw_idx = "\x00\x01";
-    const obj7 = try std.fmt.allocPrint(
-        alloc,
+    const obj7 = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 1 /ColorSpace /IdxSep /Decode [1 0] /Length 1 >>\nstream\n\x40\nendstream",
         .{},
     );
     defer alloc.free(obj7);
-    const obj8 = try std.fmt.allocPrint(
-        alloc,
+    const obj8 = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /IdxDevN /Length {d} >>\nstream\n{s}\nendstream",
         .{ raw_idx.len, raw_idx },
     );
@@ -4196,13 +4190,13 @@ test "interpreter SMask /S /Alpha vs /Luminosity, Form resource inheritance, Sha
         "/GSLum gs 0 0 10 10 re f\n" ++
         "/GSAlpha gs 0 0 10 10 re f\n" ++
         "/GSRadial gs 0 0 10 10 re f\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
     const lum_form = "/ShNamed sh\n";
-    const obj8 = try std.fmt.allocPrint(alloc, "<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Length {d} >>\nstream\n{s}endstream", .{ lum_form.len, lum_form });
+    const obj8 = try alloc.print("<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Length {d} >>\nstream\n{s}endstream", .{ lum_form.len, lum_form });
     defer alloc.free(obj8);
     const rad_form = "/ShRad sh\n";
-    const obj9 = try std.fmt.allocPrint(alloc, "<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Length {d} >>\nstream\n{s}endstream", .{ rad_form.len, rad_form });
+    const obj9 = try alloc.print("<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Length {d} >>\nstream\n{s}endstream", .{ rad_form.len, rad_form });
     defer alloc.free(obj9);
 
     const pdf = try buildTestPdf(alloc, &.{
@@ -4261,51 +4255,59 @@ test "interpreter DCTDecode: non-Adobe CMYK + inverted /Decode, 1-comp Separatio
     // 4-comp non-Adobe CMYK JPEG where every channel decodes to 0 (DC category 10 with 10 zero bits => -1023 => pixel 0)
     const cmyk_zero_jpeg = [_]u8{
         0xFF, 0xD8,
-        0xFF, 0xDB, 0x00, 0x43, 0x00,
-    } ++ ([_]u8{1} ** 64) ++ [_]u8{
+        0xFF, 0xDB,
+        0x00, 0x43,
+        0x00,
+    } ++ (@as([64]u8, @splat(1))) ++ [_]u8{
         0xFF, 0xC0, 0x00, 0x14, 0x08, 0x00, 0x01, 0x00, 0x01, 0x04,
-        0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00, 0x04, 0x11, 0x00,
+        0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00, 0x04,
+        0x11, 0x00,
         // DC Huffman table 0: 1 code of len 1 -> symbol 10 (0x0A)
         0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01,
-    } ++ ([_]u8{0} ** 15) ++ [_]u8{
+    } ++ (@as([15]u8, @splat(0))) ++ [_]u8{
         0x0A,
         // AC Huffman table 0: 1 code of len 1 -> symbol 0 (EOB)
-        0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01,
-    } ++ ([_]u8{0} ** 16) ++ [_]u8{
+        0xFF,
+        0xC4,
+        0x00,
+        0x14,
+        0x10,
+        0x01,
+    } ++ (@as([16]u8, @splat(0))) ++ [_]u8{
         0xFF, 0xDA, 0x00, 0x0E, 0x04,
-        0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00,
-        0x00, 0x3F, 0x00,
+        0x01, 0x00, 0x02, 0x00, 0x03,
+        0x00, 0x04, 0x00, 0x00, 0x3F,
+        0x00,
         // 4 blocks * (1 bit DC code 0 + 10 bits 0 + 1 bit EOB 0) = 48 zero bits = 6 zero bytes
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0xFF, 0xD9,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0xFF, 0xD9,
     };
 
     // 1-comp baseline JPEG with DC=0 -> pixel 128
     const gray_mid_jpeg = [_]u8{
         0xFF, 0xD8,
-        0xFF, 0xDB, 0x00, 0x43, 0x00,
-    } ++ ([_]u8{1} ** 64) ++ [_]u8{
+        0xFF, 0xDB,
+        0x00, 0x43,
+        0x00,
+    } ++ (@as([64]u8, @splat(1))) ++ [_]u8{
         0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01,
-        0x01, 0x11, 0x00,
-        0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01,
-    } ++ ([_]u8{0} ** 16) ++ [_]u8{
+        0x01, 0x11, 0x00, 0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01,
+    } ++ (@as([16]u8, @splat(0))) ++ [_]u8{
         0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01,
-    } ++ ([_]u8{0} ** 16) ++ [_]u8{
+    } ++ (@as([16]u8, @splat(0))) ++ [_]u8{
         0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00,
         0x3F, 0xFF, 0xD9,
     };
 
     const content = "q 10 0 0 10 0 0 cm /ImCmyk Do /ImSep Do Q\n";
-    const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+    const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
     defer alloc.free(obj4);
-    const obj5 = try std.fmt.allocPrint(
-        alloc,
+    const obj5 = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 2500000000 /Height 2500000000 /ColorSpace /DeviceCMYK /BitsPerComponent 8 /Filter /DCTDecode /Decode [1 0 1 0 1 0 1 0] /Length {d} >>\nstream\n{s}\nendstream",
         .{ cmyk_zero_jpeg.len, &cmyk_zero_jpeg },
     );
     defer alloc.free(obj5);
-    const obj6 = try std.fmt.allocPrint(
-        alloc,
+    const obj6 = try alloc.print(
         "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace [/Separation /SpotRed /DeviceRGB 7 0 R] /BitsPerComponent 8 /Filter /DCTDecode /Length {d} >>\nstream\n{s}\nendstream",
         .{ gray_mid_jpeg.len, &gray_mid_jpeg },
     );
@@ -4348,7 +4350,7 @@ test "interpreter propagates CircularReference and OutOfMemory instead of swallo
     // 1. Cyclic indirect /SMask reference must return error.CircularReference
     {
         const content = "/GS1 gs 0 0 10 10 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4368,7 +4370,7 @@ test "interpreter propagates CircularReference and OutOfMemory instead of swallo
     // 2. OutOfMemory during interpret must propagate (not be swallowed by catch null)
     {
         const content = "1 0 0 rg 0 0 50 50 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4394,13 +4396,12 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
     //    Payload = [0x1F] -> Adler32 = 0x00200020 (trailing byte 0x20 must NOT be stripped by EI scanner!)
     {
         const zlib_0x1f = [_]u8{ 0x78, 0x01, 0x01, 0x01, 0x00, 0xFE, 0xFF, 0x1F, 0x00, 0x20, 0x00, 0x20 };
-        const content = try std.fmt.allocPrint(
-            alloc,
+        const content = try alloc.print(
             "q 10 0 0 10 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /Fl ID {s} EI Q\n",
             .{&zlib_0x1f},
         );
         defer alloc.free(content);
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4429,10 +4430,9 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
             @memcpy(pal_hex[pi * 6 .. (pi + 1) * 6], hex);
         }
         const content = "q 10 0 0 10 0 0 cm /ImIdxJpx Do Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
-        const obj5 = try std.fmt.allocPrint(
-            alloc,
+        const obj5 = try alloc.print(
             "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 4 /ColorSpace [/Indexed /DeviceRGB 15 <{s}>] /Filter /JPXDecode /Length {d} >>\nstream\n{s}\nendstream",
             .{ &pal_hex, jpx_4b.len, jpx_4b },
         );
@@ -4476,15 +4476,17 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
             @intCast((jp2c_len >> 16) & 0xFF),
             @intCast((jp2c_len >> 8) & 0xFF),
             @intCast(jp2c_len & 0xFF),
-            'j', 'p', '2', 'c',
+            'j',
+            'p',
+            '2',
+            'c',
         });
         try jp2.appendSlice(alloc, j2k_2ch);
 
         const content = "q 10 0 0 10 0 0 cm /ImGA Do Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
-        const obj5 = try std.fmt.allocPrint(
-            alloc,
+        const obj5 = try alloc.print(
             "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode /Length {d} >>\nstream\n{s}\nendstream",
             .{ jp2.items.len, jp2.items },
         );
@@ -4513,17 +4515,15 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
         const jpx_1ch = try buildMinimalJ2kTestCodestream(alloc, 1, 1, 1, 7); // pixel 128 (>= 128 => bit 1)
         defer alloc.free(jpx_1ch);
         const content = "q 10 0 0 10 0 0 cm /ImRef Do /ImHugeW Do /ImMaskJpx Do Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const obj5 = "<< /Type /XObject /Subtype /Image /Width 8 0 R /Height 9 0 R /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n\x42\nendstream";
-        const obj6 = try std.fmt.allocPrint(
-            alloc,
+        const obj6 = try alloc.print(
             "<< /Type /XObject /Subtype /Image /Width 5000000000 /Height 5000000000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode /Length {d} >>\nstream\n{s}\nendstream",
             .{ jpx_1ch.len, jpx_1ch },
         );
         defer alloc.free(obj6);
-        const obj7 = try std.fmt.allocPrint(
-            alloc,
+        const obj7 = try alloc.print(
             "<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /Decode [1 0] /Filter /JPXDecode /Length {d} >>\nstream\n{s}\nendstream",
             .{ jpx_1ch.len, jpx_1ch },
         );
@@ -4559,16 +4559,14 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
         const content = "/GSNested gs 0 0 10 10 re f\n";
         const f1_stream = "/F2 Do\n";
         const f2_stream = "/Sh1 sh\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
-        const obj6 = try std.fmt.allocPrint(
-            alloc,
+        const obj6 = try alloc.print(
             "<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources << /ColorSpace << /FormSep [/Separation /SpotRed /DeviceRGB 5 0 R] >> /XObject << /F2 7 0 R >> >> /Length {d} >>\nstream\n{s}endstream",
             .{ f1_stream.len, f1_stream },
         );
         defer alloc.free(obj6);
-        const obj7 = try std.fmt.allocPrint(
-            alloc,
+        const obj7 = try alloc.print(
             "<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources << /Shading << /Sh1 8 0 R >> >> /Length {d} >>\nstream\n{s}endstream",
             .{ f2_stream.len, f2_stream },
         );
@@ -4600,7 +4598,7 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
     // 6. Adversarial Indexed /Decode [-1e308 1e308] (d1 - d0 overflows to +inf => 0 * inf = NaN) must not SIGABRT
     {
         const content = "q 10 0 0 10 0 0 cm /ImNanDec Do Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const obj5 = "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace [/Indexed /DeviceRGB 1 <112233445566>] /Decode [-1e308 1e308] /Length 2 >>\nstream\n\x00\xFF\nendstream";
         const pdf = try buildTestPdf(alloc, &.{
@@ -4625,16 +4623,14 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
         const content = "/F1 Do\n";
         const f1_stream = "/F2 Do\n";
         const f2_stream = "/ParentCS cs 1 scn 0 0 10 10 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
-        const obj6 = try std.fmt.allocPrint(
-            alloc,
+        const obj6 = try alloc.print(
             "<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources << /ColorSpace << /ParentCS [/Separation /SpotGreen /DeviceRGB 5 0 R] >> /XObject << /F2 7 0 R >> >> /Length {d} >>\nstream\n{s}endstream",
             .{ f1_stream.len, f1_stream },
         );
         defer alloc.free(obj6);
-        const obj7 = try std.fmt.allocPrint(
-            alloc,
+        const obj7 = try alloc.print(
             "<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources << /ExtGState << >> >> /Length {d} >>\nstream\n{s}endstream",
             .{ f2_stream.len, f2_stream },
         );
@@ -4663,7 +4659,7 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
     // 8. Truncated inline image followed by a second valid inline image must NOT swallow the second image
     {
         const content = "q 10 0 0 10 0 0 cm BI /W 10 /H 10 /CS /G /BPC 8 ID \x11\x22 EI BI /W 1 /H 1 /CS /G /BPC 8 ID \x77 EI Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4685,7 +4681,7 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
     //    must skip only the broken resource instead of aborting the entire page's valid draw commands!
     {
         const content = "/ImBad Do /GSBad gs /ShMissing sh /ShBadFn sh /IdxBad cs 0 scn 1 0 0 rg 0 0 10 10 re f\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4715,17 +4711,20 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
         // Stored zlib block for 4 bytes [\x01, 'E', 'I', \x05]: Adler32 = 0x016E0095
         const stored_zlib = [_]u8{
             0x78, 0x01,
-            0x01, 0x04, 0x00, 0xFB, 0xFF,
-            0x01, 'E',  'I',  0x05,
-            0x01, 0x6E, 0x00, 0x95,
+            0x01, 0x04,
+            0x00, 0xFB,
+            0xFF, 0x01,
+            'E',  'I',
+            0x05, 0x01,
+            0x6E, 0x00,
+            0x95,
         };
-        const content = try std.fmt.allocPrint(
-            alloc,
+        const content = try alloc.print(
             "q 10 0 0 10 0 0 cm BI /W 4 /H 1 /CS /G /BPC 8 /F /Fl ID {s} EI Q\n",
             .{&stored_zlib},
         );
         defer alloc.free(content);
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const pdf = try buildTestPdf(alloc, &.{
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -4746,7 +4745,7 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
     // 11. 16-bit Indexed image with omitted /Decode must decode 16-bit big-endian indices (0x0000, 0x0001), not high byte 0x00
     {
         const content = "q 10 0 0 10 0 0 cm /ImIdx16 Do Q\n";
-        const obj4 = try std.fmt.allocPrint(alloc, "<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
+        const obj4 = try alloc.print("<< /Length {d} >>\nstream\n{s}endstream", .{ content.len, content });
         defer alloc.free(obj4);
         const obj5 = "<< /Type /XObject /Subtype /Image /Width 2 /Height 1 /BitsPerComponent 16 /ColorSpace [/Indexed /DeviceRGB 1 <000000FF0000>] /Length 4 >>\nstream\n\x00\x00\x00\x01\nendstream";
         const pdf = try buildTestPdf(alloc, &.{
@@ -4780,10 +4779,9 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
         try objs.append(alloc, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 50 50] /Resources << /XObject << /F1 5 0 R >> >> /Contents 4 0 R >>");
         try objs.append(alloc, "<< /Length 28 >>\nstream\n/F1 Do /F1 Do /F1 Do /F1 Do\nendstream");
         for (1..16) |k| {
-            const body = try std.fmt.allocPrint(alloc, "/F{d} Do /F{d} Do /F{d} Do /F{d} Do\n", .{ k + 1, k + 1, k + 1, k + 1 });
+            const body = try alloc.print("/F{d} Do /F{d} Do /F{d} Do /F{d} Do\n", .{ k + 1, k + 1, k + 1, k + 1 });
             defer alloc.free(body);
-            const obj_str = try std.fmt.allocPrint(
-                alloc,
+            const obj_str = try alloc.print(
                 "<< /Type /XObject /Subtype /Form /BBox [0 0 50 50] /Resources << /XObject << /F{d} {d} 0 R >> >> /Length {d} >>\nstream\n{s}endstream",
                 .{ k + 1, 5 + k, body.len, body },
             );
@@ -4802,4 +4800,3 @@ test "interpreter edge cases: inline Flate trailing 0x20, 4-bit Indexed JPX, JP2
         try std.testing.expect(cmds.len > 0 and cmds.len <= 4096);
     }
 }
-

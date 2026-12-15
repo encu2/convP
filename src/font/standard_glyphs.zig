@@ -34,7 +34,7 @@ pub const StandardFont = struct {
             'A' => {
                 // Outer contour (solid)
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(50, 0), Point.init(300, 700), Point.init(550, 0),
+                    Point.init(50, 0),  Point.init(300, 700), Point.init(550, 0),
                     Point.init(450, 0), Point.init(375, 200), Point.init(225, 200),
                     Point.init(150, 0),
                 });
@@ -97,7 +97,7 @@ pub const StandardFont = struct {
                 try addRect(&segs, allocator, 80, 0, 80, 700);
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(160, 310), Point.init(420, 700), Point.init(480, 700),
-                    Point.init(220, 310), Point.init(480, 0), Point.init(410, 0),
+                    Point.init(220, 310), Point.init(480, 0),   Point.init(410, 0),
                 });
             },
             'L' => {
@@ -124,7 +124,7 @@ pub const StandardFont = struct {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(100, 150), Point.init(100, 550), Point.init(200, 700),
                     Point.init(400, 700), Point.init(500, 550), Point.init(500, 150),
-                    Point.init(400, 0), Point.init(200, 0),
+                    Point.init(400, 0),   Point.init(200, 0),
                 });
                 try addHolePolygon(&segs, allocator, &.{
                     Point.init(180, 200), Point.init(320, 100), Point.init(420, 200),
@@ -141,7 +141,7 @@ pub const StandardFont = struct {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(100, 150), Point.init(100, 550), Point.init(200, 700),
                     Point.init(400, 700), Point.init(500, 550), Point.init(500, 150),
-                    Point.init(400, 0), Point.init(200, 0),
+                    Point.init(400, 0),   Point.init(200, 0),
                 });
                 try addHolePolygon(&segs, allocator, &.{
                     Point.init(180, 200), Point.init(320, 100), Point.init(420, 200),
@@ -177,15 +177,15 @@ pub const StandardFont = struct {
             },
             'V' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(60, 700), Point.init(300, 0), Point.init(360, 0),
+                    Point.init(60, 700),  Point.init(300, 0),   Point.init(360, 0),
                     Point.init(540, 700), Point.init(460, 700), Point.init(300, 120),
                     Point.init(140, 700),
                 });
             },
             'W' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(40, 700), Point.init(220, 0), Point.init(280, 0),
-                    Point.init(425, 480), Point.init(570, 0), Point.init(630, 0),
+                    Point.init(40, 700),  Point.init(220, 0),   Point.init(280, 0),
+                    Point.init(425, 480), Point.init(570, 0),   Point.init(630, 0),
                     Point.init(810, 700), Point.init(730, 700), Point.init(590, 140),
                     Point.init(440, 620), Point.init(410, 620), Point.init(260, 140),
                     Point.init(120, 700),
@@ -193,17 +193,17 @@ pub const StandardFont = struct {
             },
             'X' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 700), Point.init(300, 350), Point.init(520, 700),
+                    Point.init(80, 700),  Point.init(300, 350), Point.init(520, 700),
                     Point.init(460, 700), Point.init(300, 440), Point.init(140, 700),
                 });
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 0), Point.init(300, 350), Point.init(520, 0),
+                    Point.init(80, 0),  Point.init(300, 350), Point.init(520, 0),
                     Point.init(460, 0), Point.init(300, 260), Point.init(140, 0),
                 });
             },
             'Y' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 700), Point.init(300, 350), Point.init(520, 700),
+                    Point.init(80, 700),  Point.init(300, 350), Point.init(520, 700),
                     Point.init(440, 700), Point.init(300, 460), Point.init(160, 700),
                 });
                 try addRect(&segs, allocator, 260, 0, 80, 350);
@@ -242,7 +242,7 @@ pub const StandardFont = struct {
                 try addRect(&segs, allocator, 360, 0, 80, 700);
                 try addRect(&segs, allocator, 60, 240, 440, 80);
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(60, 280), Point.init(360, 700), Point.init(360, 620),
+                    Point.init(60, 280),  Point.init(360, 700), Point.init(360, 620),
                     Point.init(120, 280),
                 });
             },
@@ -288,7 +288,7 @@ pub const StandardFont = struct {
             },
             ',' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(120, 0), Point.init(200, 80), Point.init(200, 0),
+                    Point.init(120, 0),   Point.init(200, 80), Point.init(200, 0),
                     Point.init(100, -80),
                 });
             },
@@ -302,7 +302,7 @@ pub const StandardFont = struct {
             ';' => {
                 try addRect(&segs, allocator, 120, 400, 80, 80);
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(120, 0), Point.init(200, 80), Point.init(200, 0),
+                    Point.init(120, 0),   Point.init(200, 80), Point.init(200, 0),
                     Point.init(100, -80),
                 });
             },
@@ -319,56 +319,56 @@ pub const StandardFont = struct {
             },
             '/' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 0), Point.init(440, 700), Point.init(500, 700),
+                    Point.init(80, 0),  Point.init(440, 700), Point.init(500, 700),
                     Point.init(140, 0),
                 });
             },
             '\\' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 700), Point.init(440, 0), Point.init(500, 0),
+                    Point.init(80, 700),  Point.init(440, 0), Point.init(500, 0),
                     Point.init(140, 700),
                 });
             },
             '(' => {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(240, 700), Point.init(140, 350), Point.init(240, 0),
-                    Point.init(190, 0), Point.init(80, 350), Point.init(190, 700),
+                    Point.init(190, 0),   Point.init(80, 350),  Point.init(190, 700),
                 });
             },
             ')' => {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(80, 700), Point.init(180, 350), Point.init(80, 0),
-                    Point.init(130, 0), Point.init(240, 350), Point.init(130, 700),
+                    Point.init(130, 0),  Point.init(240, 350), Point.init(130, 700),
                 });
             },
             'a' => {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(100, 100), Point.init(100, 380), Point.init(200, 480),
                     Point.init(380, 480), Point.init(440, 420), Point.init(440, 0),
-                    Point.init(360, 0), Point.init(360, 80), Point.init(220, 0),
+                    Point.init(360, 0),   Point.init(360, 80),  Point.init(220, 0),
                 });
                 try addHolePolygon(&segs, allocator, &.{
-                    Point.init(180, 160), Point.init(260, 80), Point.init(360, 160),
+                    Point.init(180, 160), Point.init(260, 80),  Point.init(360, 160),
                     Point.init(360, 360), Point.init(280, 400), Point.init(180, 340),
                 });
             },
             'b' => {
                 try addRect(&segs, allocator, 80, 0, 80, 700);
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(160, 0), Point.init(340, 0), Point.init(440, 120),
+                    Point.init(160, 0),   Point.init(340, 0),   Point.init(440, 120),
                     Point.init(440, 360), Point.init(340, 480), Point.init(160, 480),
                 });
                 try addHolePolygon(&segs, allocator, &.{
-                    Point.init(160, 80), Point.init(160, 400), Point.init(300, 400),
+                    Point.init(160, 80),  Point.init(160, 400), Point.init(300, 400),
                     Point.init(360, 320), Point.init(360, 160), Point.init(300, 80),
                 });
             },
             'c' => {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(420, 360), Point.init(340, 480), Point.init(180, 480),
-                    Point.init(80, 360), Point.init(80, 120), Point.init(180, 0),
-                    Point.init(340, 0), Point.init(420, 120), Point.init(350, 150),
-                    Point.init(300, 80), Point.init(200, 80), Point.init(160, 160),
+                    Point.init(80, 360),  Point.init(80, 120),  Point.init(180, 0),
+                    Point.init(340, 0),   Point.init(420, 120), Point.init(350, 150),
+                    Point.init(300, 80),  Point.init(200, 80),  Point.init(160, 160),
                     Point.init(160, 320), Point.init(200, 400), Point.init(300, 400),
                     Point.init(350, 330),
                 });
@@ -376,21 +376,21 @@ pub const StandardFont = struct {
             'd' => {
                 try addRect(&segs, allocator, 360, 0, 80, 700);
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(360, 0), Point.init(180, 0), Point.init(80, 120),
+                    Point.init(360, 0),  Point.init(180, 0),   Point.init(80, 120),
                     Point.init(80, 360), Point.init(180, 480), Point.init(360, 480),
                 });
                 try addHolePolygon(&segs, allocator, &.{
-                    Point.init(360, 80), Point.init(220, 80), Point.init(160, 160),
+                    Point.init(360, 80),  Point.init(220, 80),  Point.init(160, 160),
                     Point.init(160, 320), Point.init(220, 400), Point.init(360, 400),
                 });
             },
             'e' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 220), Point.init(80, 360), Point.init(180, 480),
+                    Point.init(80, 220),  Point.init(80, 360),  Point.init(180, 480),
                     Point.init(340, 480), Point.init(420, 360), Point.init(420, 200),
                     Point.init(160, 200), Point.init(160, 160), Point.init(220, 80),
-                    Point.init(320, 80), Point.init(380, 130), Point.init(420, 70),
-                    Point.init(340, 0), Point.init(180, 0), Point.init(80, 120),
+                    Point.init(320, 80),  Point.init(380, 130), Point.init(420, 70),
+                    Point.init(340, 0),   Point.init(180, 0),   Point.init(80, 120),
                 });
                 try addHolePolygon(&segs, allocator, &.{
                     Point.init(160, 270), Point.init(340, 270), Point.init(340, 330),
@@ -407,11 +407,11 @@ pub const StandardFont = struct {
             },
             'g' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(100, 120), Point.init(100, 360), Point.init(200, 480),
-                    Point.init(360, 480), Point.init(440, 380), Point.init(440, -80),
+                    Point.init(100, 120),  Point.init(100, 360),  Point.init(200, 480),
+                    Point.init(360, 480),  Point.init(440, 380),  Point.init(440, -80),
                     Point.init(360, -180), Point.init(160, -180), Point.init(120, -100),
                     Point.init(190, -100), Point.init(240, -120), Point.init(360, -120),
-                    Point.init(360, 60), Point.init(240, 0),
+                    Point.init(360, 60),   Point.init(240, 0),
                 });
                 try addHolePolygon(&segs, allocator, &.{
                     Point.init(180, 180), Point.init(260, 100), Point.init(360, 160),
@@ -422,7 +422,7 @@ pub const StandardFont = struct {
                 try addRect(&segs, allocator, 80, 0, 80, 700);
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(160, 300), Point.init(240, 480), Point.init(380, 480),
-                    Point.init(440, 400), Point.init(440, 0), Point.init(360, 0),
+                    Point.init(440, 400), Point.init(440, 0),   Point.init(360, 0),
                     Point.init(360, 340), Point.init(300, 400), Point.init(220, 400),
                     Point.init(160, 360),
                 });
@@ -433,7 +433,7 @@ pub const StandardFont = struct {
             },
             'j' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(160, 480), Point.init(240, 480), Point.init(240, -100),
+                    Point.init(160, 480),  Point.init(240, 480), Point.init(240, -100),
                     Point.init(180, -180), Point.init(60, -180), Point.init(60, -100),
                     Point.init(130, -100), Point.init(160, -60),
                 });
@@ -443,7 +443,7 @@ pub const StandardFont = struct {
                 try addRect(&segs, allocator, 80, 0, 80, 700);
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(160, 200), Point.init(380, 480), Point.init(450, 480),
-                    Point.init(220, 200), Point.init(450, 0), Point.init(370, 0),
+                    Point.init(220, 200), Point.init(450, 0),   Point.init(370, 0),
                 });
             },
             'l' => {
@@ -453,12 +453,12 @@ pub const StandardFont = struct {
                 try addRect(&segs, allocator, 60, 0, 60, 480);
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(120, 320), Point.init(190, 480), Point.init(290, 480),
-                    Point.init(290, 0), Point.init(230, 0), Point.init(230, 380),
+                    Point.init(290, 0),   Point.init(230, 0),   Point.init(230, 380),
                     Point.init(180, 380), Point.init(120, 360),
                 });
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(290, 320), Point.init(360, 480), Point.init(460, 480),
-                    Point.init(460, 0), Point.init(400, 0), Point.init(400, 380),
+                    Point.init(460, 0),   Point.init(400, 0),   Point.init(400, 380),
                     Point.init(350, 380), Point.init(290, 360),
                 });
             },
@@ -466,41 +466,41 @@ pub const StandardFont = struct {
                 try addRect(&segs, allocator, 80, 0, 80, 480);
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(160, 300), Point.init(240, 480), Point.init(380, 480),
-                    Point.init(440, 400), Point.init(440, 0), Point.init(360, 0),
+                    Point.init(440, 400), Point.init(440, 0),   Point.init(360, 0),
                     Point.init(360, 340), Point.init(300, 400), Point.init(220, 400),
                     Point.init(160, 360),
                 });
             },
             'o' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 140), Point.init(80, 340), Point.init(180, 480),
+                    Point.init(80, 140),  Point.init(80, 340),  Point.init(180, 480),
                     Point.init(340, 480), Point.init(440, 340), Point.init(440, 140),
-                    Point.init(340, 0), Point.init(180, 0),
+                    Point.init(340, 0),   Point.init(180, 0),
                 });
                 try addHolePolygon(&segs, allocator, &.{
-                    Point.init(160, 180), Point.init(260, 80), Point.init(360, 180),
+                    Point.init(160, 180), Point.init(260, 80),  Point.init(360, 180),
                     Point.init(360, 300), Point.init(260, 400), Point.init(160, 300),
                 });
             },
             'p' => {
                 try addRect(&segs, allocator, 80, -180, 80, 660);
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(160, 0), Point.init(340, 0), Point.init(440, 120),
+                    Point.init(160, 0),   Point.init(340, 0),   Point.init(440, 120),
                     Point.init(440, 360), Point.init(340, 480), Point.init(160, 480),
                 });
                 try addHolePolygon(&segs, allocator, &.{
-                    Point.init(160, 80), Point.init(160, 400), Point.init(300, 400),
+                    Point.init(160, 80),  Point.init(160, 400), Point.init(300, 400),
                     Point.init(360, 320), Point.init(360, 160), Point.init(300, 80),
                 });
             },
             'q' => {
                 try addRect(&segs, allocator, 360, -180, 80, 660);
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(360, 0), Point.init(180, 0), Point.init(80, 120),
+                    Point.init(360, 0),  Point.init(180, 0),   Point.init(80, 120),
                     Point.init(80, 360), Point.init(180, 480), Point.init(360, 480),
                 });
                 try addHolePolygon(&segs, allocator, &.{
-                    Point.init(360, 80), Point.init(220, 80), Point.init(160, 160),
+                    Point.init(360, 80),  Point.init(220, 80),  Point.init(160, 160),
                     Point.init(160, 320), Point.init(220, 400), Point.init(360, 400),
                 });
             },
@@ -530,15 +530,15 @@ pub const StandardFont = struct {
             },
             'v' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(60, 480), Point.init(230, 0), Point.init(290, 0),
+                    Point.init(60, 480),  Point.init(230, 0),   Point.init(290, 0),
                     Point.init(460, 480), Point.init(390, 480), Point.init(260, 80),
                     Point.init(130, 480),
                 });
             },
             'w' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(40, 480), Point.init(170, 0), Point.init(220, 0),
-                    Point.init(340, 340), Point.init(460, 0), Point.init(510, 0),
+                    Point.init(40, 480),  Point.init(170, 0),   Point.init(220, 0),
+                    Point.init(340, 340), Point.init(460, 0),   Point.init(510, 0),
                     Point.init(640, 480), Point.init(570, 480), Point.init(480, 100),
                     Point.init(370, 420), Point.init(310, 420), Point.init(210, 100),
                     Point.init(110, 480),
@@ -546,15 +546,15 @@ pub const StandardFont = struct {
             },
             'x' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 480), Point.init(250, 240), Point.init(420, 480),
+                    Point.init(80, 480),  Point.init(250, 240), Point.init(420, 480),
                     Point.init(480, 480), Point.init(300, 240), Point.init(480, 0),
-                    Point.init(420, 0), Point.init(250, 240), Point.init(80, 0),
-                    Point.init(20, 0), Point.init(200, 240), Point.init(20, 480),
+                    Point.init(420, 0),   Point.init(250, 240), Point.init(80, 0),
+                    Point.init(20, 0),    Point.init(200, 240), Point.init(20, 480),
                 });
             },
             'y' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(60, 480), Point.init(230, 120), Point.init(400, 480),
+                    Point.init(60, 480),  Point.init(230, 120), Point.init(400, 480),
                     Point.init(330, 480), Point.init(230, 220), Point.init(130, 480),
                 });
                 try addSolidPolygon(&segs, allocator, &.{
@@ -584,13 +584,13 @@ pub const StandardFont = struct {
             '<' => {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(400, 560), Point.init(120, 340), Point.init(400, 120),
-                    Point.init(350, 70), Point.init(60, 340), Point.init(350, 610),
+                    Point.init(350, 70),  Point.init(60, 340),  Point.init(350, 610),
                 });
             },
             '>' => {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(120, 560), Point.init(400, 340), Point.init(120, 120),
-                    Point.init(170, 70), Point.init(460, 340), Point.init(170, 610),
+                    Point.init(170, 70),  Point.init(460, 340), Point.init(170, 610),
                 });
             },
             '%' => {
@@ -628,11 +628,11 @@ pub const StandardFont = struct {
             },
             '@' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(80, 140), Point.init(80, 560), Point.init(180, 700),
+                    Point.init(80, 140),  Point.init(80, 560),  Point.init(180, 700),
                     Point.init(420, 700), Point.init(520, 560), Point.init(520, 200),
                     Point.init(460, 140), Point.init(460, 520), Point.init(390, 630),
                     Point.init(210, 630), Point.init(140, 520), Point.init(140, 180),
-                    Point.init(210, 70), Point.init(460, 70), Point.init(460, 0),
+                    Point.init(210, 70),  Point.init(460, 70),  Point.init(460, 0),
                     Point.init(180, 0),
                 });
                 try addSolidPolygon(&segs, allocator, &.{
@@ -697,7 +697,7 @@ pub const StandardFont = struct {
             },
             '~' => {
                 try addSolidPolygon(&segs, allocator, &.{
-                    Point.init(60, 310), Point.init(180, 430), Point.init(420, 310),
+                    Point.init(60, 310),  Point.init(180, 430), Point.init(420, 310),
                     Point.init(540, 430), Point.init(540, 340), Point.init(420, 220),
                     Point.init(180, 340), Point.init(60, 220),
                 });
@@ -732,7 +732,7 @@ pub const StandardFont = struct {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(150, 180), Point.init(250, 180), Point.init(320, 250),
                     Point.init(320, 350), Point.init(250, 420), Point.init(150, 420),
-                    Point.init(80, 350), Point.init(80, 250),
+                    Point.init(80, 350),  Point.init(80, 250),
                 });
                 return GlyphOutline{ .advance = 400.0, .segments = try segs.toOwnedSlice(allocator) };
             },
@@ -750,7 +750,7 @@ pub const StandardFont = struct {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(120, 480), Point.init(220, 480), Point.init(290, 550),
                     Point.init(290, 630), Point.init(220, 700), Point.init(120, 700),
-                    Point.init(50, 630), Point.init(50, 550),
+                    Point.init(50, 630),  Point.init(50, 550),
                 });
                 try addHolePolygon(&segs, allocator, &.{
                     Point.init(140, 535), Point.init(200, 535), Point.init(235, 570),
@@ -769,8 +769,8 @@ pub const StandardFont = struct {
                 try addSolidPolygon(&segs, allocator, &.{
                     Point.init(110, 560), Point.init(300, 370), Point.init(490, 560),
                     Point.init(540, 510), Point.init(350, 320), Point.init(540, 130),
-                    Point.init(490, 80), Point.init(300, 270), Point.init(110, 80),
-                    Point.init(60, 130), Point.init(250, 320), Point.init(60, 510),
+                    Point.init(490, 80),  Point.init(300, 270), Point.init(110, 80),
+                    Point.init(60, 130),  Point.init(250, 320), Point.init(60, 510),
                 });
                 return GlyphOutline{ .advance = 600.0, .segments = try segs.toOwnedSlice(allocator) };
             },

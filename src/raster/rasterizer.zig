@@ -135,7 +135,7 @@ pub const DrawCommand = union(enum) {
 pub fn SmallList(comptime T: type, comptime STATIC_CAP: usize) type {
     return struct {
         buf: [STATIC_CAP]T = undefined,
-        overflow: std.ArrayListUnmanaged(T) = .{},
+        overflow: std.ArrayList(T) = .empty,
         len: usize = 0,
 
         pub inline fn clear(self: *@This()) void {
@@ -330,7 +330,7 @@ pub inline fn fillSpan(row: []u8, x0: usize, x1: usize, color: Color) void {
         } else {
             var x = x0;
             const rgb3 = [3]u8{ r, g, b };
-            const pat24: [24]u8 = rgb3 ** 8;
+            const pat24: [24]u8 = rgb3 ++ rgb3 ++ rgb3 ++ rgb3 ++ rgb3 ++ rgb3 ++ rgb3 ++ rgb3;
             while (x + 8 <= x1) : (x += 8) {
                 const off = x * 3;
                 @as(*[24]u8, @ptrCast(row[off..][0..24])).* = pat24;
@@ -451,7 +451,7 @@ pub const WorkerContext = struct {
         @memset(cov, 0);
         return .{
             .cov = cov,
-            .sub_intersections = [_]SmallList(Intersection, 64){.{}} ** 8,
+            .sub_intersections = @splat(SmallList(Intersection, 64){}),
             .arena = std.heap.ArenaAllocator.init(allocator),
         };
     }
@@ -463,16 +463,16 @@ pub const WorkerContext = struct {
 
     pub inline fn resetScratchpad(self: *WorkerContext) void {
         for (&self.sub_intersections) |*list| {
-            list.overflow = .{};
+            list.overflow = .empty;
             list.len = 0;
         }
-        self.spans_a.overflow = .{};
+        self.spans_a.overflow = .empty;
         self.spans_a.len = 0;
-        self.spans_b.overflow = .{};
+        self.spans_b.overflow = .empty;
         self.spans_b.len = 0;
-        self.clip_spans.overflow = .{};
+        self.clip_spans.overflow = .empty;
         self.clip_spans.len = 0;
-        self.clip_intersections.overflow = .{};
+        self.clip_intersections.overflow = .empty;
         self.clip_intersections.len = 0;
         _ = self.arena.reset(.retain_capacity);
     }
@@ -884,7 +884,7 @@ pub const Rasterizer = struct {
             .band_height = band_height,
             .band_pixels = pixels,
             .cov = cov,
-            .sub_intersections = [_]SmallList(Intersection, 64){.{}} ** 8,
+            .sub_intersections = @splat(SmallList(Intersection, 64){}),
         };
     }
 
@@ -933,15 +933,16 @@ pub const JobDesc = struct {
     base_y: u32,
     total_scanlines: u32,
     tile_h: u32,
-    err_mutex: std.Thread.Mutex = .{},
+    err_mutex: std.Io.Mutex = std.Io.Mutex.init,
+    io: std.Io,
     first_err: ?anyerror = null,
     has_err: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
 };
 
 pub const PersistentPool = struct {
-    mutex: std.Thread.Mutex = .{},
-    cond: std.Thread.Condition = .{},
-    done_cond: std.Thread.Condition = .{},
+    mutex: std.Io.Mutex = std.Io.Mutex.init,
+    cond: std.Io.Condition = std.Io.Condition.init,
+    done_cond: std.Io.Condition = std.Io.Condition.init,
     current_job: ?*JobDesc = null,
     job_generation: u64 = 0,
     remaining_workers: usize = 0,
@@ -952,9 +953,11 @@ pub const PersistentPool = struct {
     width: u32,
     height: u32,
     allocator: std.mem.Allocator,
+    io: std.Io,
 
     pub fn init(
         allocator: std.mem.Allocator,
+        io: std.Io,
         width: u32,
         height: u32,
         num_cpu_threads: usize,
@@ -988,15 +991,16 @@ pub const PersistentPool = struct {
             .width = width,
             .height = height,
             .allocator = allocator,
+            .io = io,
         };
 
         // Spawn persistent background threads (indices 1 .. total_workers - 1)
         for (1..total_workers) |i| {
-            self.threads[i] = std.Thread.spawn(.{}, workerThreadMain, .{ self, i }) catch |err| {
-                self.mutex.lock();
+            self.threads[i] = std.Thread.spawn(.{}, workerThreadMain, .{ self, i, io }) catch |err| {
+                self.mutex.lockUncancelable(self.io);
                 self.shutdown = true;
-                self.cond.broadcast();
-                self.mutex.unlock();
+                self.cond.broadcast(self.io);
+                self.mutex.unlock(self.io);
                 for (1..i) |j| {
                     if (self.threads[j]) |t| {
                         t.join();
@@ -1011,10 +1015,10 @@ pub const PersistentPool = struct {
     }
 
     pub fn deinit(self: *PersistentPool) void {
-        self.mutex.lock();
+        self.mutex.lockUncancelable(self.io);
         self.shutdown = true;
-        self.cond.broadcast();
-        self.mutex.unlock();
+        self.cond.broadcast(self.io);
+        self.mutex.unlock(self.io);
 
         for (1..self.total_workers) |i| {
             if (self.threads[i]) |t| {
@@ -1034,8 +1038,8 @@ pub const PersistentPool = struct {
     }
 
     pub fn ensureDimensions(self: *PersistentPool, new_width: u32, new_height: u32) !void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
 
         self.width = new_width;
         self.height = new_height;
@@ -1045,29 +1049,29 @@ pub const PersistentPool = struct {
         }
     }
 
-    fn workerThreadMain(self: *PersistentPool, worker_idx: usize) void {
+    fn workerThreadMain(self: *PersistentPool, worker_idx: usize, io: std.Io) void {
         var last_gen: u64 = 0;
         while (true) {
-            self.mutex.lock();
+            self.mutex.lockUncancelable(io);
             while (self.job_generation == last_gen and !self.shutdown) {
-                self.cond.wait(&self.mutex);
+                self.cond.waitUncancelable(io, &self.mutex);
             }
             if (self.shutdown) {
-                self.mutex.unlock();
+                self.mutex.unlock(io);
                 break;
             }
             last_gen = self.job_generation;
             const job = self.current_job.?;
-            self.mutex.unlock();
+            self.mutex.unlock(io);
 
             self.executeWork(worker_idx, job);
 
-            self.mutex.lock();
+            self.mutex.lockUncancelable(io);
             self.remaining_workers -= 1;
             if (self.remaining_workers == 0) {
-                self.done_cond.signal();
+                self.done_cond.signal(io);
             }
-            self.mutex.unlock();
+            self.mutex.unlock(io);
         }
     }
 
@@ -1078,23 +1082,23 @@ pub const PersistentPool = struct {
             return;
         }
 
-        self.mutex.lock();
+        self.mutex.lockUncancelable(self.io);
         self.current_job = job;
         self.job_generation +%= 1;
         self.remaining_workers = self.total_workers - 1;
-        self.cond.broadcast();
-        self.mutex.unlock();
+        self.cond.broadcast(self.io);
+        self.mutex.unlock(self.io);
 
         // Calling thread executes as worker 0
         self.executeWork(0, job);
 
         // Wait for all persistent workers to finish
-        self.mutex.lock();
+        self.mutex.lockUncancelable(self.io);
         while (self.remaining_workers > 0) {
-            self.done_cond.wait(&self.mutex);
+            self.done_cond.waitUncancelable(self.io, &self.mutex);
         }
         self.current_job = null;
-        self.mutex.unlock();
+        self.mutex.unlock(self.io);
 
         if (job.first_err) |e| return e;
     }
@@ -1135,9 +1139,9 @@ pub const PersistentPool = struct {
                     b_y,
                 ) catch |err| {
                     @memset(ctx.cov, 0);
-                    job.err_mutex.lock();
+                    job.err_mutex.lockUncancelable(job.io);
                     if (job.first_err == null) job.first_err = err;
-                    job.err_mutex.unlock();
+                    job.err_mutex.unlock(job.io);
                     job.has_err.store(true, .release);
                     return;
                 };
@@ -1151,18 +1155,20 @@ pub const ParallelRasterizer = struct {
     height: u32,
     num_threads: usize,
     pool: *PersistentPool,
+    io: std.Io,
 
-    pub fn init(allocator: std.mem.Allocator, width: u32, height: u32) !ParallelRasterizer {
+    pub fn init(allocator: std.mem.Allocator, io: std.Io, width: u32, height: u32) !ParallelRasterizer {
         const cpus = std.Thread.getCpuCount() catch 1;
         const num_cpu_threads = @max(1, cpus);
 
-        const pool = try PersistentPool.init(allocator, width, height, num_cpu_threads);
+        const pool = try PersistentPool.init(allocator, io, width, height, num_cpu_threads);
 
         return .{
             .width = width,
             .height = height,
             .num_threads = num_cpu_threads,
             .pool = pool,
+            .io = io,
         };
     }
 
@@ -1194,6 +1200,7 @@ pub const ParallelRasterizer = struct {
             .base_y = base_y,
             .total_scanlines = total_scanlines,
             .tile_h = TILE_H,
+            .io = self.io,
         };
 
         try self.pool.dispatch(&job);
@@ -1393,8 +1400,8 @@ test "rasterize image with alpha mask blending" {
 
     // 2x2 solid blue image (0, 0, 255)
     const img_data = [_]u8{
-        0, 0, 255,   0, 0, 255,
-        0, 0, 255,   0, 0, 255,
+        0, 0, 255, 0, 0, 255,
+        0, 0, 255, 0, 0, 255,
     };
     // 2x2 alpha mask: top-left transparent (0), top-right opaque (255)
     const alpha_data = [_]u8{
@@ -1513,7 +1520,7 @@ test "parallel rasterizer matches single-threaded rasterizer exactly" {
     try rast.renderBand(0, h, &.{cmd}, std.testing.allocator);
 
     // Parallel Rasterizer
-    var prast = try ParallelRasterizer.init(std.testing.allocator, w, h);
+    var prast = try ParallelRasterizer.init(std.testing.allocator, std.testing.io, w, h);
     defer prast.deinit();
 
     const par_pixels = try std.testing.allocator.alloc(u8, w * h * 3);
@@ -1534,7 +1541,7 @@ test "persistent worker thread pool multiple sequential dispatches" {
     const w: u32 = 32;
     const h: u32 = 32;
 
-    var prast = try ParallelRasterizer.init(std.testing.allocator, w, h);
+    var prast = try ParallelRasterizer.init(std.testing.allocator, std.testing.io, w, h);
     defer prast.deinit();
 
     const pixels = try std.testing.allocator.alloc(u8, w * h * 3);
@@ -1593,7 +1600,7 @@ test "work dispatcher dynamic work-stealing claimDynamic" {
 }
 
 test "worker context and pool ensureDimensions resize across pages" {
-    var prast = try ParallelRasterizer.init(std.testing.allocator, 0, 0);
+    var prast = try ParallelRasterizer.init(std.testing.allocator, std.testing.io, 0, 0);
     defer prast.deinit();
 
     // Page 1: 32x32
@@ -1623,7 +1630,7 @@ test "worker context and pool ensureDimensions resize across pages" {
 
 test "persistent pool multi-worker dispatch, shading edges+clips intersection, and clipped image AA" {
     const alloc = std.testing.allocator;
-    var pool = try PersistentPool.init(alloc, 64, 64, 4);
+    var pool = try PersistentPool.init(alloc, std.testing.io, 64, 64, 4);
     defer pool.deinit();
 
     try std.testing.expectEqual(@as(usize, 4), pool.total_workers);
@@ -1640,6 +1647,7 @@ test "persistent pool multi-worker dispatch, shading edges+clips intersection, a
             .base_y = 0,
             .total_scanlines = 64,
             .tile_h = 4,
+            .io = std.testing.io,
         };
         try pool.dispatch(&job);
         try std.testing.expectEqual(@as(u32, 100), disp.next_task_idx.load(.monotonic));
@@ -1661,7 +1669,7 @@ test "persistent pool multi-worker dispatch, shading edges+clips intersection, a
         .rule = .non_zero,
         .bbox = .{ .min_x = 8, .min_y = 0, .max_x = 16, .max_y = 16 },
     }};
-    const pal = [_][3]u8{.{ 255, 0, 0 }} ** 256;
+    const pal = @as([256][3]u8, @splat([3]u8{ 255, 0, 0 }));
     const sh_cmd = DrawCommand{
         .shading = .{
             .p0 = Point.init(0, 0),
@@ -1753,7 +1761,7 @@ test "rasterizer crash guards: Edge.init NaN/Inf/huge and bilinear width > maxIn
     {
         var rast = try Rasterizer.init(std.testing.allocator, 8, 8, 8);
         defer rast.deinit(std.testing.allocator);
-        const pal = [_][3]u8{.{ 0, 128, 255 }} ** 256;
+        const pal = @as([256][3]u8, @splat([3]u8{ 0, 128, 255 }));
         const cmd = DrawCommand{
             .shading = .{
                 .p0 = Point.init(0, 0),
@@ -1773,6 +1781,49 @@ test "rasterizer crash guards: Edge.init NaN/Inf/huge and bilinear width > maxIn
     }
 }
 
+test "persistent pool 16-worker contention stress matches single-threaded output" {
+    const alloc = std.testing.allocator;
+    const io = std.testing.io;
+    const w: u32 = 64;
+    const h: u32 = 64;
 
+    var edges = [_]Edge{
+        Edge.init(Point.init(32, 6), Point.init(58, 30)).?,
+        Edge.init(Point.init(58, 30), Point.init(34, 58)).?,
+        Edge.init(Point.init(34, 58), Point.init(6, 34)).?,
+        Edge.init(Point.init(6, 34), Point.init(32, 6)).?,
+    };
+    const cmd = DrawCommand{ .fill = .{
+        .edges = &edges,
+        .color = .{ .r = 30, .g = 120, .b = 210, .a = 255 },
+        .rule = .non_zero,
+        .bbox = .{ .min_x = 6, .min_y = 6, .max_x = 58, .max_y = 58 },
+    } };
 
+    var ref = try Rasterizer.init(alloc, w, h, h);
+    defer ref.deinit(alloc);
+    try ref.renderBand(0, h, &.{cmd}, alloc);
 
+    var pool = try PersistentPool.init(alloc, io, w, h, 16);
+    defer pool.deinit();
+    try std.testing.expectEqual(@as(usize, 16), pool.total_workers);
+
+    const out = try alloc.alloc(u8, @as(usize, w) * h * 3);
+    defer alloc.free(out);
+
+    for (0..8) |_| {
+        @memset(out, 0);
+        var disp = WorkDispatcher.init(16);
+        var job = JobDesc{
+            .dispatcher = &disp,
+            .commands = &.{cmd},
+            .dest_pixels = out,
+            .base_y = 0,
+            .total_scanlines = h,
+            .tile_h = 4,
+            .io = io,
+        };
+        try pool.dispatch(&job);
+        try std.testing.expectEqualSlices(u8, ref.band_pixels, out);
+    }
+}

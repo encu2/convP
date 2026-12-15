@@ -506,10 +506,10 @@ pub const TrueTypeFont = struct {
 };
 
 test "truetype table parser" {
-    const invalid_ttf = [_]u8{0} ** 64;
+    const invalid_ttf = @as([64]u8, @splat(0));
     try std.testing.expect(TrueTypeFont.init(&invalid_ttf) == null);
 
-    var valid_ttf = [_]u8{0} ** 64;
+    var valid_ttf = @as([64]u8, @splat(0));
     valid_ttf[0] = 0x00;
     valid_ttf[1] = 0x01;
     valid_ttf[2] = 0x00;
@@ -520,49 +520,79 @@ test "truetype table parser" {
 
 test "truetype cmap format 4 idRangeOffset and negative idDelta wrap" {
     // Construct a synthetic TrueType font buffer with cmap format 4 and idRangeOffset
-    var buf: [512]u8 = [_]u8{0} ** 512;
+    var buf: [512]u8 = @splat(0);
     buf[0] = 0x00;
     buf[1] = 0x01;
     buf[2] = 0x00;
     buf[3] = 0x00; // sfntVersion 0x00010000
     // 1 table: cmap
-    buf[4] = 0; buf[5] = 1; // numTables = 1
+    buf[4] = 0;
+    buf[5] = 1; // numTables = 1
     // Table entry: tag "cmap" = 0x636d6170
-    buf[12] = 'c'; buf[13] = 'm'; buf[14] = 'a'; buf[15] = 'p';
+    buf[12] = 'c';
+    buf[13] = 'm';
+    buf[14] = 'a';
+    buf[15] = 'p';
     // offset = 32
-    buf[20] = 0; buf[21] = 0; buf[22] = 0; buf[23] = 32;
+    buf[20] = 0;
+    buf[21] = 0;
+    buf[22] = 0;
+    buf[23] = 32;
 
     // cmap table header at offset 32: version = 0, numSubtables = 1
-    buf[34] = 0; buf[35] = 1;
+    buf[34] = 0;
+    buf[35] = 1;
     // subtable header at 32 + 4 = 36: plat=3, enc=1, offset=12 (relative to cmap start 32 => 44)
-    buf[36] = 0; buf[37] = 3; buf[38] = 0; buf[39] = 1;
-    buf[40] = 0; buf[41] = 0; buf[42] = 0; buf[43] = 12;
+    buf[36] = 0;
+    buf[37] = 3;
+    buf[38] = 0;
+    buf[39] = 1;
+    buf[40] = 0;
+    buf[41] = 0;
+    buf[42] = 0;
+    buf[43] = 12;
 
     // Subtable at 44: format 4
-    buf[44] = 0; buf[45] = 4; // format 4
-    buf[46] = 0; buf[47] = 100; // length
+    buf[44] = 0;
+    buf[45] = 4; // format 4
+    buf[46] = 0;
+    buf[47] = 100; // length
     // segCountX2 = 6 (3 segments: seg 0: 'A'..'A', seg 1: 'C'..'C' with negative delta wrap, seg 2: 0xFFFF..0xFFFF)
-    buf[50] = 0; buf[51] = 6;
+    buf[50] = 0;
+    buf[51] = 6;
 
     // endCode at 44 + 14 = 58
-    buf[58] = 0; buf[59] = 65; // 'A'
-    buf[60] = 0; buf[61] = 67; // 'C'
-    buf[62] = 0xFF; buf[63] = 0xFF;
+    buf[58] = 0;
+    buf[59] = 65; // 'A'
+    buf[60] = 0;
+    buf[61] = 67; // 'C'
+    buf[62] = 0xFF;
+    buf[63] = 0xFF;
     // reservedPad at 64..65 = 0
     // startCode at 66
-    buf[66] = 0; buf[67] = 65;
-    buf[68] = 0; buf[69] = 67;
-    buf[70] = 0xFF; buf[71] = 0xFF;
+    buf[66] = 0;
+    buf[67] = 65;
+    buf[68] = 0;
+    buf[69] = 67;
+    buf[70] = 0xFF;
+    buf[71] = 0xFF;
     // idDelta at 72: seg 0 delta = +10, seg 1 delta = -100 (0xFF9C -> wraps mod 65536 without panic!), seg 2 delta = 1
-    buf[72] = 0; buf[73] = 10;
-    buf[74] = 0xFF; buf[75] = 0x9C; // -100
-    buf[76] = 0; buf[77] = 1;
+    buf[72] = 0;
+    buf[73] = 10;
+    buf[74] = 0xFF;
+    buf[75] = 0x9C; // -100
+    buf[76] = 0;
+    buf[77] = 1;
     // idRangeOffset at 78: seg 0 ro = 6 (points to 78 + 6 = 84), seg 1 ro = 0, seg 2 ro = 0
-    buf[78] = 0; buf[79] = 6;
-    buf[80] = 0; buf[81] = 0;
-    buf[82] = 0; buf[83] = 0;
+    buf[78] = 0;
+    buf[79] = 6;
+    buf[80] = 0;
+    buf[81] = 0;
+    buf[82] = 0;
+    buf[83] = 0;
     // glyphIdArray at 84: glyph_val for 'A' = 42
-    buf[84] = 0; buf[85] = 42;
+    buf[84] = 0;
+    buf[85] = 42;
 
     const font = TrueTypeFont.init(&buf).?;
     const gid = font.mapCharToGlyph('A');
@@ -579,27 +609,37 @@ test "truetype cmap format 4 idRangeOffset and negative idDelta wrap" {
 }
 
 test "truetype advance width metrics" {
-    var buf: [256]u8 = [_]u8{0} ** 256;
+    var buf: [256]u8 = @splat(0);
     buf[0] = 0x00;
     buf[1] = 0x01;
     buf[2] = 0x00;
     buf[3] = 0x00;
-    buf[4] = 0; buf[5] = 2; // numTables = 2
+    buf[4] = 0;
+    buf[5] = 2; // numTables = 2
     // table 0: "hhea" = 0x68686561 at offset 64
-    buf[12] = 'h'; buf[13] = 'h'; buf[14] = 'e'; buf[15] = 'a';
+    buf[12] = 'h';
+    buf[13] = 'h';
+    buf[14] = 'e';
+    buf[15] = 'a';
     buf[23] = 64;
     // table 1: "hmtx" = 0x686d7478 at offset 128
-    buf[28] = 'h'; buf[29] = 'm'; buf[30] = 't'; buf[31] = 'x';
+    buf[28] = 'h';
+    buf[29] = 'm';
+    buf[30] = 't';
+    buf[31] = 'x';
     buf[39] = 128;
 
     // hhea at 64: offset 34 is numberOfHMetrics = 2
-    buf[64 + 34] = 0; buf[64 + 35] = 2;
+    buf[64 + 34] = 0;
+    buf[64 + 35] = 2;
 
     // hmtx at 128:
     // gid 0: advance = 500
-    buf[128] = 0x01; buf[129] = 0xF4;
+    buf[128] = 0x01;
+    buf[129] = 0xF4;
     // gid 1: advance = 750
-    buf[132] = 0x02; buf[133] = 0xEE;
+    buf[132] = 0x02;
+    buf[133] = 0xEE;
 
     const font = TrueTypeFont.init(&buf).?;
     try std.testing.expectEqual(@as(f64, 500.0), font.getAdvanceWidth(0));
@@ -610,36 +650,63 @@ test "truetype advance width metrics" {
 
 test "truetype propagates OutOfMemory from getGlyphForIndex and tryGetGlyphForUnicode" {
     // Minimal TrueType with head(short loca), loca, glyf(simple 1-contour glyph at gid 1), cmap(format 0 mapping 'A'->1)
-    var buf = [_]u8{0} ** 512;
-    buf[0] = 0x00; buf[1] = 0x01; buf[2] = 0x00; buf[3] = 0x00;
-    buf[4] = 0; buf[5] = 4; // 4 tables
+    var buf = @as([512]u8, @splat(0));
+    buf[0] = 0x00;
+    buf[1] = 0x01;
+    buf[2] = 0x00;
+    buf[3] = 0x00;
+    buf[4] = 0;
+    buf[5] = 4; // 4 tables
     // Table 0: head @ 80
-    @memcpy(buf[12..16], "head"); buf[23] = 80;
+    @memcpy(buf[12..16], "head");
+    buf[23] = 80;
     // Table 1: loca @ 140
-    @memcpy(buf[28..32], "loca"); buf[39] = 140;
+    @memcpy(buf[28..32], "loca");
+    buf[39] = 140;
     // Table 2: glyf @ 160
-    @memcpy(buf[44..48], "glyf"); buf[55] = 160;
+    @memcpy(buf[44..48], "glyf");
+    buf[55] = 160;
     // Table 3: cmap @ 200
-    @memcpy(buf[60..64], "cmap"); buf[71] = 200;
+    @memcpy(buf[60..64], "cmap");
+    buf[71] = 200;
 
     // head: unitsPerEm = 1000, indexToLocFormat = 0 (short)
-    buf[80 + 18] = 0x03; buf[80 + 19] = 0xE8;
+    buf[80 + 18] = 0x03;
+    buf[80 + 19] = 0xE8;
     // loca (short, /2): gid 0: 0..0, gid 1: 0..24 (word values 0, 0, 12)
-    buf[140 + 4] = 0; buf[140 + 5] = 12;
+    buf[140 + 4] = 0;
+    buf[140 + 5] = 12;
 
     // glyf @ 160: 1 contour, 3 points (endPt=2), instrLen=0, 3 flags=0x01|0x02|0x04|0x10|0x20 (0x37), 3 dx, 3 dy
-    buf[160] = 0; buf[161] = 1; // numContours = 1
-    buf[170] = 0; buf[171] = 2; // endPtsOfContours[0] = 2
-    buf[172] = 0; buf[173] = 0; // instructionLength = 0
-    buf[174] = 0x37; buf[175] = 0x37; buf[176] = 0x37; // flags
-    buf[177] = 10; buf[178] = 20; buf[179] = 30; // xs
-    buf[180] = 10; buf[181] = 20; buf[182] = 30; // ys
+    buf[160] = 0;
+    buf[161] = 1; // numContours = 1
+    buf[170] = 0;
+    buf[171] = 2; // endPtsOfContours[0] = 2
+    buf[172] = 0;
+    buf[173] = 0; // instructionLength = 0
+    buf[174] = 0x37;
+    buf[175] = 0x37;
+    buf[176] = 0x37; // flags
+    buf[177] = 10;
+    buf[178] = 20;
+    buf[179] = 30; // xs
+    buf[180] = 10;
+    buf[181] = 20;
+    buf[182] = 30; // ys
 
     // cmap @ 200: 1 subtable (plat=1, enc=0, offset=12 -> 212), format 0 mapping 'A' (65) -> 1
-    buf[202] = 0; buf[203] = 1;
-    buf[204] = 0; buf[205] = 1; buf[206] = 0; buf[207] = 0;
-    buf[208] = 0; buf[209] = 0; buf[210] = 0; buf[211] = 12;
-    buf[212] = 0; buf[213] = 0; // format 0
+    buf[202] = 0;
+    buf[203] = 1;
+    buf[204] = 0;
+    buf[205] = 1;
+    buf[206] = 0;
+    buf[207] = 0;
+    buf[208] = 0;
+    buf[209] = 0;
+    buf[210] = 0;
+    buf[211] = 12;
+    buf[212] = 0;
+    buf[213] = 0; // format 0
     buf[218 + 'A'] = 1;
 
     const font = TrueTypeFont.init(&buf).?;
@@ -652,19 +719,29 @@ test "truetype propagates OutOfMemory from getGlyphForIndex and tryGetGlyphForUn
 test "truetype composite glyph recursion bomb terminates within bounded budget" {
     // Construct a self-recursive composite glyph (gid 1) referencing itself 16 times per level.
     // Without a component expansion budget, depth 8 would perform 16^8 = 4.29e9 recursive calls.
-    var buf = [_]u8{0} ** 512;
-    buf[0] = 0x00; buf[1] = 0x01; buf[2] = 0x00; buf[3] = 0x00;
-    buf[4] = 0; buf[5] = 3; // head, loca, glyf
-    @memcpy(buf[12..16], "head"); buf[23] = 64;
-    @memcpy(buf[28..32], "loca"); buf[39] = 128;
-    @memcpy(buf[44..48], "glyf"); buf[55] = 160;
+    var buf = @as([512]u8, @splat(0));
+    buf[0] = 0x00;
+    buf[1] = 0x01;
+    buf[2] = 0x00;
+    buf[3] = 0x00;
+    buf[4] = 0;
+    buf[5] = 3; // head, loca, glyf
+    @memcpy(buf[12..16], "head");
+    buf[23] = 64;
+    @memcpy(buf[28..32], "loca");
+    buf[39] = 128;
+    @memcpy(buf[44..48], "glyf");
+    buf[55] = 160;
 
-    buf[64 + 18] = 0x03; buf[64 + 19] = 0xE8; // unitsPerEm = 1000, short loca
+    buf[64 + 18] = 0x03;
+    buf[64 + 19] = 0xE8; // unitsPerEm = 1000, short loca
     // loca (short, /2): gid 0: 0..0, gid 1: 0..106 (word 53)
-    buf[128 + 4] = 0; buf[128 + 5] = 53;
+    buf[128 + 4] = 0;
+    buf[128 + 5] = 53;
 
     // glyf @ 160: numContours = -1 (composite), 16 self-referencing components (6 bytes each = 96 bytes)
-    buf[160] = 0xFF; buf[161] = 0xFF;
+    buf[160] = 0xFF;
+    buf[161] = 0xFF;
     for (0..16) |k| {
         const off = 170 + k * 6;
         const flags: u16 = if (k < 15) 0x0022 else 0x0002; // MORE_COMPONENTS | ARGS_ARE_XY_VALUES
@@ -681,5 +758,3 @@ test "truetype composite glyph recursion bomb terminates within bounded budget" 
     defer std.testing.allocator.free(outline.segments);
     try std.testing.expectEqual(@as(usize, 0), outline.segments.len);
 }
-
-

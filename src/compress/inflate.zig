@@ -85,7 +85,7 @@ pub const HuffmanTree = struct {
     const FAST_BITS: u8 = 9;
     const FAST_SIZE: usize = 1 << FAST_BITS;
     // Fast table: (symbol << 4) | len
-    fast_table: [FAST_SIZE]u16 = [_]u16{0} ** FAST_SIZE,
+    fast_table: [FAST_SIZE]u16 = @splat(0),
     // Secondary fallback table for codes longer than FAST_BITS
     max_len: u8 = 0,
     symbols: [320]u16 = undefined,
@@ -96,7 +96,7 @@ pub const HuffmanTree = struct {
     }
 
     pub fn build(self: *HuffmanTree, lengths: []const u8) InflateError!void {
-        var count = [_]u16{0} ** 16;
+        var count = @as([16]u16, @splat(0));
         for (lengths) |len| {
             if (len > 15) return error.InvalidHuffmanTree;
             count[len] += 1;
@@ -113,7 +113,7 @@ pub const HuffmanTree = struct {
 
         self.count = count;
 
-        var next_code = [_]u16{0} ** 16;
+        var next_code = @as([16]u16, @splat(0));
         var code: u32 = 0;
         for (1..16) |bits| {
             code = (code + count[bits - 1]) << 1;
@@ -121,7 +121,7 @@ pub const HuffmanTree = struct {
             next_code[bits] = @intCast(code);
         }
 
-        var offsets = [_]u16{0} ** 16;
+        var offsets = @as([16]u16, @splat(0));
         var total: u16 = 0;
         for (1..16) |bits| {
             offsets[bits] = total;
@@ -223,7 +223,7 @@ const FixedTrees = struct {
 };
 
 const LENGTH_BASE = [29]u16{
-    3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
+    3,  4,  5,  6,  7,  8,  9,  10,  11,  13,  15,  17,  19,  23, 27, 31,
     35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
 };
 const LENGTH_EXTRA = [29]u8{
@@ -232,11 +232,11 @@ const LENGTH_EXTRA = [29]u8{
 };
 
 const DIST_BASE = [30]u16{
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
+    1,   2,   3,   4,   5,    7,    9,    13,   17,   25,   33,   49,    65,    97,    129, 193,
     257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
 };
 const DIST_EXTRA = [30]u8{
-    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+    0, 0, 0, 0, 1, 1, 2,  2,  3,  3,  4,  4,  5,  5,  6, 6,
     7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
 };
 
@@ -246,7 +246,7 @@ const CODE_LENGTH_ORDER = [19]u8{
 
 /// Inflate raw Deflate or ZLIB compressed stream into an output ArrayList or preallocated buffer.
 pub fn decompress(allocator: std.mem.Allocator, input: []const u8, is_zlib: bool) ![]u8 {
-    var out: std.ArrayListUnmanaged(u8) = .{};
+    var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
 
     var reader = BitReader.init(input);
@@ -290,7 +290,7 @@ pub fn decompress(allocator: std.mem.Allocator, input: []const u8, is_zlib: bool
                 const hdist = @as(u16, try reader.readBits(u8, 5)) + 1;
                 const hclen = @as(u16, try reader.readBits(u8, 4)) + 4;
 
-                var cl_lens = [_]u8{0} ** 19;
+                var cl_lens = @as([19]u8, @splat(0));
                 for (0..hclen) |i| {
                     cl_lens[CODE_LENGTH_ORDER[i]] = try reader.readBits(u8, 3);
                 }
@@ -365,7 +365,7 @@ fn decodeBlock(
     reader: *BitReader,
     lit_tree: *const HuffmanTree,
     dist_tree: *const HuffmanTree,
-    out: *std.ArrayListUnmanaged(u8),
+    out: *std.ArrayList(u8),
     allocator: std.mem.Allocator,
 ) !void {
     while (true) {
@@ -424,7 +424,7 @@ test "inflate rejects oversubscribed huffman tree, FDICT, and handles 15-bit cod
     try std.testing.expectError(error.UnsupportedPresetDictionary, decompress(std.testing.allocator, &fdict_stream, true));
 
     // 3. 15-bit canonical Huffman code: lengths 1,2,3,...,14,15,15 (exact Kraft sum 1.0)
-    var lens15 = [_]u8{0} ** 16;
+    var lens15 = @as([16]u8, @splat(0));
     for (0..14) |i| lens15[i] = @intCast(i + 1);
     lens15[14] = 15;
     lens15[15] = 15;

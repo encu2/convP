@@ -7,18 +7,18 @@ set -euo pipefail
 
 REPO_URL="${CONVP_REPO_URL:-https://github.com/encu2/convP.git}"
 BRANCH="${CONVP_BRANCH:-main}"
-REQUIRED_ZIG_VERSION="0.15.2"
-OPTIMIZE="ReleaseFast"
+REQUIRED_ZIG_VERSION="0.17.1"
+OPTIMIZE="fast"
 PREFIX=""
 RUN_TESTS=0
 AUTO_ZIG=1
 UNINSTALL=0
 
-# Official Zig 0.15.2 SHA-256 checksums (from https://ziglang.org/download/index.json)
-ZIG_SHA256_x86_64_linux="02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239"
-ZIG_SHA256_aarch64_linux="958ed7d1e00d0ea76590d27666efbf7a932281b3d7ba0c6b01b0ff26498f667f"
-ZIG_SHA256_x86_64_macos="375b6909fc1495d16fc2c7db9538f707456bfc3373b14ee83fdd3e22b3d43f7f"
-ZIG_SHA256_aarch64_macos="3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b"
+# Official Zig 0.17.1 SHA-256 checksums (from https://ziglang.org/download/index.json)
+ZIG_SHA256_x86_64_linux="3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
+ZIG_SHA256_aarch64_linux="a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795"
+ZIG_SHA256_x86_64_macos="9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7"
+ZIG_SHA256_aarch64_macos="75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d"
 
 info()  { printf '[convP] %s\n' "$*" >&2; }
 warn()  { printf '[convP] Warning: %s\n' "$*" >&2; }
@@ -35,11 +35,12 @@ Usage:
 Options:
   --prefix <dir>      Install prefix (binary placed in <dir>/bin/convP).
                       Default: /usr/local (if writable/root) or $HOME/.local
-  --optimize <mode>   Zig optimization mode: ReleaseFast (default), ReleaseSafe, ReleaseSmall
+  --optimize <mode>   Zig optimization mode: fast (default), safe, small, debug
+                      (legacy names ReleaseFast/ReleaseSafe/ReleaseSmall/Debug also accepted)
   --test              Run the full unit test suite before installing
   --branch <ref>      Git branch or tag to clone during remote install (default: main)
   --repo <url>        Override Git repository URL (default: https://github.com/encu2/convP.git)
-  --no-auto-zig       Do not download a temporary Zig 0.15.2 toolchain if system Zig is missing
+  --no-auto-zig       Do not download a temporary Zig 0.17.1 toolchain if system Zig is missing
   --uninstall         Remove convP from <prefix>/bin/convP
   -h, --help          Show this help message
 EOF
@@ -90,8 +91,12 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$OPTIMIZE" in
-    ReleaseFast|ReleaseSafe|ReleaseSmall|Debug) ;;
-    *) error "Invalid --optimize mode '$OPTIMIZE'. Expected ReleaseFast, ReleaseSafe, ReleaseSmall, or Debug." ;;
+    fast|safe|small|debug) ;;
+    ReleaseFast)  OPTIMIZE="fast" ;;
+    ReleaseSafe)  OPTIMIZE="safe" ;;
+    ReleaseSmall) OPTIMIZE="small" ;;
+    Debug)        OPTIMIZE="debug" ;;
+    *) error "Invalid --optimize mode '$OPTIMIZE'. Expected fast, safe, small, or debug (legacy ReleaseFast, ReleaseSafe, ReleaseSmall, Debug also accepted)." ;;
 esac
 
 # Resolve default install prefix
@@ -122,32 +127,46 @@ cleanup() {
 trap cleanup EXIT
 
 # Compare semantic versions: returns 0 if $1 >= $2
+# Rejects non-numeric versions and treats pre-release suffixes (e.g. 0.17.1-dev.1)
+# as strictly older than the matching release (0.17.1).
 version_ge() {
-    local v1="${1%%-*}"
-    local v2="${2%%-*}"
-    v1="${v1%%+*}"
-    v2="${v2%%+*}"
+    local raw1="$1"
+    local raw2="$2"
+    local no_meta1="${raw1%%+*}"
+    local no_meta2="${raw2%%+*}"
+    local core1="${no_meta1%%-*}"
+    local core2="${no_meta2%%-*}"
+    local pre1="" pre2=""
+    if [ "$core1" != "$no_meta1" ]; then pre1="${no_meta1#*-}"; fi
+    if [ "$core2" != "$no_meta2" ]; then pre2="${no_meta2#*-}"; fi
+
+    [[ "$core1" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || return 1
+    [[ "$core2" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || return 1
+
     local IFS='.'
     # shellcheck disable=SC2206
-    local a=($v1) b=($v2)
+    local a=($core1) b=($core2)
     local i
     for i in 0 1 2; do
         local x="${a[$i]:-0}"
         local y="${b[$i]:-0}"
-        if [ "$x" -gt "$y" ]; then
+        if [ "$((10#$x))" -gt "$((10#$y))" ]; then
             return 0
-        elif [ "$x" -lt "$y" ]; then
+        elif [ "$((10#$x))" -lt "$((10#$y))" ]; then
             return 1
         fi
     done
+
+    if [ -n "$pre1" ] && [ -z "$pre2" ]; then
+        return 1
+    fi
     return 0
 }
 
-find_zig() {
+list_zig_candidates() {
     local candidate
     if candidate="$(command -v zig 2>/dev/null)"; then
         printf '%s\n' "$candidate"
-        return 0
     fi
     for candidate in \
         "${HOME}/.zvm/bin/zig" \
@@ -156,10 +175,8 @@ find_zig() {
         "/opt/zig/zig"; do
         if [ -x "$candidate" ]; then
             printf '%s\n' "$candidate"
-            return 0
         fi
     done
-    return 1
 }
 
 download_file() {
@@ -232,23 +249,34 @@ bootstrap_zig() {
     printf '%s\n' "$zig_bin"
 }
 
-# 1. Resolve Zig compiler (>= 0.15.2)
+# 1. Resolve Zig compiler (>= 0.17.1)
 ZIG_BIN=""
-if ZIG_BIN="$(find_zig)"; then
-    ZIG_VER="$("$ZIG_BIN" version)"
-    if version_ge "$ZIG_VER" "$REQUIRED_ZIG_VERSION"; then
-        info "Using system Zig ${ZIG_VER} (${ZIG_BIN})"
-    else
-        warn "Found Zig ${ZIG_VER}, but convP requires Zig >= ${REQUIRED_ZIG_VERSION}."
-        if [ "$AUTO_ZIG" -eq 1 ]; then
-            ZIG_BIN="$(bootstrap_zig)"
-        else
-            error "Please upgrade Zig to ${REQUIRED_ZIG_VERSION}+ (https://ziglang.org/download/)."
-        fi
+ZIG_VER=""
+OLD_ZIG_BIN=""
+OLD_ZIG_VER=""
+while IFS= read -r candidate; do
+    [ -n "$candidate" ] && [ -x "$candidate" ] || continue
+    ver="$("$candidate" version 2>/dev/null || true)"
+    if [ -n "$ver" ] && version_ge "$ver" "$REQUIRED_ZIG_VERSION"; then
+        ZIG_BIN="$candidate"
+        ZIG_VER="$ver"
+        break
+    elif [ -z "$OLD_ZIG_BIN" ]; then
+        OLD_ZIG_BIN="$candidate"
+        OLD_ZIG_VER="${ver:-unknown}"
     fi
+done < <(list_zig_candidates)
+
+if [ -n "$ZIG_BIN" ]; then
+    info "Using system Zig ${ZIG_VER} (${ZIG_BIN})"
 else
+    if [ -n "$OLD_ZIG_BIN" ]; then
+        warn "Found Zig ${OLD_ZIG_VER} (${OLD_ZIG_BIN}), but convP requires Zig >= ${REQUIRED_ZIG_VERSION}."
+    fi
     if [ "$AUTO_ZIG" -eq 1 ]; then
         ZIG_BIN="$(bootstrap_zig)"
+    elif [ -n "$OLD_ZIG_BIN" ]; then
+        error "Please upgrade Zig to ${REQUIRED_ZIG_VERSION}+ (https://ziglang.org/download/)."
     else
         error "Zig ${REQUIRED_ZIG_VERSION}+ not found. Install Zig or re-run without --no-auto-zig."
     fi
@@ -274,16 +302,15 @@ fi
 
 # 3. Optional test suite
 CACHE_DIR="${TMP_DIR}/zig-cache"
-GLOBAL_CACHE_DIR="${TMP_DIR}/zig-global-cache"
+GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-${TMP_DIR}/zig-global-cache}"
 STAGE_PREFIX="${TMP_DIR}/stage"
 
 if [ "$RUN_TESTS" -eq 1 ]; then
     info "Running unit test suite..."
     (
         cd "$SRC_DIR"
-        "$ZIG_BIN" build test \
-            --cache-dir "$CACHE_DIR" \
-            --global-cache-dir "$GLOBAL_CACHE_DIR"
+        ZIG_GLOBAL_CACHE_DIR="$GLOBAL_CACHE_DIR" "$ZIG_BIN" build test \
+            --cache-dir "$CACHE_DIR"
     )
 fi
 
@@ -291,10 +318,9 @@ fi
 info "Compiling convP (-Doptimize=${OPTIMIZE})..."
 (
     cd "$SRC_DIR"
-    "$ZIG_BIN" build \
+    ZIG_GLOBAL_CACHE_DIR="$GLOBAL_CACHE_DIR" "$ZIG_BIN" build \
         -Doptimize="$OPTIMIZE" \
         --cache-dir "$CACHE_DIR" \
-        --global-cache-dir "$GLOBAL_CACHE_DIR" \
         --prefix "$STAGE_PREFIX"
 )
 

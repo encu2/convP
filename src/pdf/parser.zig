@@ -86,7 +86,7 @@ pub const PdfDocument = struct {
     fn findStartXRef(self: *PdfDocument) !usize {
         const scan_len = @min(self.data.len, 2048);
         const tail = self.data[self.data.len - scan_len ..];
-        var pos = std.mem.lastIndexOf(u8, tail, "startxref") orelse return error.MissingStartXRef;
+        var pos = std.mem.findLast(u8, tail, "startxref") orelse return error.MissingStartXRef;
         pos += "startxref".len;
 
         var lexer = Lexer.init(tail[pos..]);
@@ -521,7 +521,7 @@ pub const PdfDocument = struct {
                         break :blk lexer.buffer[stream_start .. stream_start + l];
                     } else blk: {
                         // Scan forward for "endstream" without OOB if missing
-                        const maybe_end = std.mem.indexOf(u8, lexer.buffer[stream_start..], "endstream");
+                        const maybe_end = std.mem.find(u8, lexer.buffer[stream_start..], "endstream");
                         const rel_end = maybe_end orelse (lexer.buffer.len - stream_start);
                         var end = stream_start + rel_end;
                         while (end > stream_start and (lexer.buffer[end - 1] == '\r' or lexer.buffer[end - 1] == '\n')) {
@@ -566,7 +566,7 @@ pub const PdfDocument = struct {
     }
 
     pub fn decodeAsciiHex(alloc: std.mem.Allocator, data: []const u8) ![]const u8 {
-        var out: std.ArrayListUnmanaged(u8) = .{};
+        var out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
         var first_nibble: ?u8 = null;
         for (data) |b| {
@@ -591,7 +591,7 @@ pub const PdfDocument = struct {
     }
 
     pub fn decodeAscii85(alloc: std.mem.Allocator, data: []const u8) ![]const u8 {
-        var out: std.ArrayListUnmanaged(u8) = .{};
+        var out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
         var tuple: u64 = 0;
         var count: usize = 0;
@@ -638,7 +638,7 @@ pub const PdfDocument = struct {
     }
 
     pub fn decodeRunLength(alloc: std.mem.Allocator, data: []const u8) ![]const u8 {
-        var out: std.ArrayListUnmanaged(u8) = .{};
+        var out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
         var i: usize = 0;
         while (i < data.len) {
@@ -718,9 +718,9 @@ pub const PdfDocument = struct {
         var jpx_alpha = false;
 
         // Collect filter names and decode parms
-        var filter_names: std.ArrayListUnmanaged([]const u8) = .{};
+        var filter_names: std.ArrayList([]const u8) = .empty;
         defer filter_names.deinit(out_alloc);
-        var decode_parms_list: std.ArrayListUnmanaged(?Dict) = .{};
+        var decode_parms_list: std.ArrayList(?Dict) = .empty;
         defer decode_parms_list.deinit(out_alloc);
 
         const filter_entry = stream.dict.get("Filter") orelse stream.dict.get("F");
@@ -1042,13 +1042,14 @@ test "parser hardening: ASCII85 overflow, missing endstream, /Prev cycle, multi-
     defer pdf_buf.deinit(alloc);
     try pdf_buf.appendSlice(alloc, pdf_indirect);
     const xref_off = pdf_buf.items.len;
-    const o1 = std.mem.indexOf(u8, pdf_indirect, "1 0 obj").?;
-    const o2 = std.mem.indexOf(u8, pdf_indirect, "2 0 obj").?;
-    const o3 = std.mem.indexOf(u8, pdf_indirect, "3 0 obj").?;
-    const o4 = std.mem.indexOf(u8, pdf_indirect, "4 0 obj").?;
-    const o6 = std.mem.indexOf(u8, pdf_indirect, "6 0 obj").?;
-    const o7 = std.mem.indexOf(u8, pdf_indirect, "7 0 obj").?;
-    try pdf_buf.writer(alloc).print(
+    const o1 = std.mem.find(u8, pdf_indirect, "1 0 obj").?;
+    const o2 = std.mem.find(u8, pdf_indirect, "2 0 obj").?;
+    const o3 = std.mem.find(u8, pdf_indirect, "3 0 obj").?;
+    const o4 = std.mem.find(u8, pdf_indirect, "4 0 obj").?;
+    const o6 = std.mem.find(u8, pdf_indirect, "6 0 obj").?;
+    const o7 = std.mem.find(u8, pdf_indirect, "7 0 obj").?;
+    try pdf_buf.print(
+        alloc,
         "xref\n0 8\n" ++
             "0000000000 65535 f \n" ++
             "{d:0>10} 00000 n \n" ++
@@ -1104,7 +1105,7 @@ test "decompressStream multi-filter pipeline in array order" {
     var hex_buf: std.ArrayList(u8) = .empty;
     defer hex_buf.deinit(std.testing.allocator);
     for (deflated) |b| {
-        try hex_buf.writer(std.testing.allocator).print("{x:0>2}", .{b});
+        try hex_buf.print(std.testing.allocator, "{x:0>2}", .{b});
     }
     try hex_buf.append(std.testing.allocator, '>');
 
@@ -1169,13 +1170,12 @@ test "parser rejects encrypted PDFs with /Encrypt in trailer" {
         "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" ++
         "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" ++
         "3 0 obj\n<< /Filter /Standard /V 2 /R 3 /Length 128 >>\nendobj\n";
-    const off1 = std.mem.indexOf(u8, body, "1 0 obj").?;
-    const off2 = std.mem.indexOf(u8, body, "2 0 obj").?;
-    const off3 = std.mem.indexOf(u8, body, "3 0 obj").?;
+    const off1 = std.mem.find(u8, body, "1 0 obj").?;
+    const off2 = std.mem.find(u8, body, "2 0 obj").?;
+    const off3 = std.mem.find(u8, body, "3 0 obj").?;
     const xref_off = body.len;
 
-    const encrypted_pdf = try std.fmt.allocPrint(
-        std.testing.allocator,
+    const encrypted_pdf = try std.testing.allocator.print(
         "{s}xref\n0 4\n0000000000 65535 f \n{d:0>10} 00000 n \n{d:0>10} 00000 n \n{d:0>10} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R /Encrypt 3 0 R >>\nstartxref\n{d}\n%%EOF\n",
         .{ body, off1, off2, off3, xref_off },
     );
@@ -1184,8 +1184,7 @@ test "parser rejects encrypted PDFs with /Encrypt in trailer" {
     try std.testing.expectError(error.EncryptedPdfUnsupported, PdfDocument.init(std.testing.allocator, encrypted_pdf));
 
     // Explicit `/Encrypt null` should NOT be rejected as encrypted
-    const null_encrypt_pdf = try std.fmt.allocPrint(
-        std.testing.allocator,
+    const null_encrypt_pdf = try std.testing.allocator.print(
         "{s}xref\n0 4\n0000000000 65535 f \n{d:0>10} 00000 n \n{d:0>10} 00000 n \n{d:0>10} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R /Encrypt null >>\nstartxref\n{d}\n%%EOF\n",
         .{ body, off1, off2, off3, xref_off },
     );
@@ -1194,15 +1193,13 @@ test "parser rejects encrypted PDFs with /Encrypt in trailer" {
     defer doc.deinit();
 
     // Incremental update whose newest trailer omits /Encrypt and /Root, inheriting them from /Prev trailer
-    const base_with_xref = try std.fmt.allocPrint(
-        std.testing.allocator,
+    const base_with_xref = try std.testing.allocator.print(
         "{s}xref\n0 4\n0000000000 65535 f \n{d:0>10} 00000 n \n{d:0>10} 00000 n \n{d:0>10} 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R /Encrypt 3 0 R >>\n",
         .{ body, off1, off2, off3 },
     );
     defer std.testing.allocator.free(base_with_xref);
     const inc_xref_off = base_with_xref.len;
-    const inc_encrypted_pdf = try std.fmt.allocPrint(
-        std.testing.allocator,
+    const inc_encrypted_pdf = try std.testing.allocator.print(
         "{s}xref\n0 0\ntrailer\n<< /Size 4 /Prev {d} >>\nstartxref\n{d}\n%%EOF\n",
         .{ base_with_xref, xref_off, inc_xref_off },
     );
@@ -1227,15 +1224,16 @@ test "parser loadContentsObjectAlloc GPA leak-free on multi-stream Flate array a
     const o3 = pdf_buf.items.len;
     try pdf_buf.appendSlice(alloc, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /CropBox [-50 -50 200 200] /Contents [4 0 R 5 0 R] >>\nendobj\n");
     const o4 = pdf_buf.items.len;
-    try pdf_buf.writer(alloc).print("4 0 obj\n<< /Filter /FlateDecode /Length {d} >>\nstream\n", .{part1.len});
+    try pdf_buf.print(alloc, "4 0 obj\n<< /Filter /FlateDecode /Length {d} >>\nstream\n", .{part1.len});
     try pdf_buf.appendSlice(alloc, part1);
     try pdf_buf.appendSlice(alloc, "\nendstream\nendobj\n");
     const o5 = pdf_buf.items.len;
-    try pdf_buf.writer(alloc).print("5 0 obj\n<< /Filter /FlateDecode /Length {d} >>\nstream\n", .{part2.len});
+    try pdf_buf.print(alloc, "5 0 obj\n<< /Filter /FlateDecode /Length {d} >>\nstream\n", .{part2.len});
     try pdf_buf.appendSlice(alloc, part2);
     try pdf_buf.appendSlice(alloc, "\nendstream\nendobj\n");
     const xref_off = pdf_buf.items.len;
-    try pdf_buf.writer(alloc).print(
+    try pdf_buf.print(
+        alloc,
         "xref\n0 6\n0000000000 65535 f \n{d:0>10} 00000 n \n{d:0>10} 00000 n \n{d:0>10} 00000 n \n{d:0>10} 00000 n \n{d:0>10} 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{d}\n%%EOF\n",
         .{ o1, o2, o3, o4, o5, xref_off },
     );
@@ -1253,4 +1251,3 @@ test "parser loadContentsObjectAlloc GPA leak-free on multi-stream Flate array a
     defer alloc.free(combined);
     try std.testing.expectEqualStrings("0 0 10 10 re \nf\n", combined);
 }
-

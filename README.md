@@ -2,7 +2,7 @@
 
 **Ultra High-Performance PDF-to-PNG Converter in Pure Zig**
 
-`convP` is a zero-dependency, pure Zig (0.15.2) PDF renderer and lossless PNG encoder built from scratch — no `libc`, no `poppler`, no `mupdf`, no `ghostscript`, no `libpng`, and no `zlib`. It combines a bounded-memory streaming band architecture with multi-threaded sub-pixel rasterization to convert single- and multi-page PDF documents cleanly from standard resolutions all the way up to **100,000 DPI**.
+`convP` is a zero-dependency, pure Zig (0.17.1) PDF renderer and lossless PNG encoder built from scratch — no `libc`, no `poppler`, no `mupdf`, no `ghostscript`, no `libpng`, and no `zlib`. It combines a bounded-memory streaming band architecture with multi-threaded sub-pixel rasterization to convert single- and multi-page PDF documents cleanly from standard resolutions all the way up to **100,000 DPI**.
 
 ## Catatan Author
 
@@ -41,7 +41,7 @@
 curl -fsSL https://raw.githubusercontent.com/encu2/convP/main/install.sh | bash
 ```
 
-> If Zig `0.15.2+` is not already installed on your machine, `install.sh` automatically downloads a temporary, SHA-256-verified Zig `0.15.2` toolchain for the build and cleans it up afterward.
+> If Zig `0.17.1+` is not already installed on your machine, `install.sh` automatically downloads a temporary, SHA-256-verified Zig `0.17.1` toolchain for the build and cleans it up afterward.
 
 ### Install from Local Clone
 
@@ -60,8 +60,8 @@ cd convP
 # Run the unit test suite before installing
 ./install.sh --test
 
-# Choose optimization mode (ReleaseFast | ReleaseSafe | ReleaseSmall)
-./install.sh --optimize ReleaseFast
+# Choose optimization mode (fast | safe | small | debug)
+./install.sh --optimize fast
 
 # Uninstall convP
 ./install.sh --uninstall
@@ -69,10 +69,10 @@ cd convP
 
 ### Manual Build with Zig
 
-Requires **Zig 0.15.2** or newer:
+Requires **Zig 0.17.1** or newer:
 
 ```bash
-zig build -Doptimize=ReleaseFast
+zig build -Doptimize=fast
 ./zig-out/bin/convP --help
 ```
 

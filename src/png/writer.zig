@@ -350,7 +350,7 @@ const ParallelChunkTask = struct {
     end_row: usize,
     adler: u32 = 1,
     uncompressed_len: usize = 0,
-    compressed: std.ArrayListUnmanaged(u8) = .{},
+    compressed: std.ArrayList(u8) = .empty,
     err: ?anyerror = null,
 };
 
@@ -406,9 +406,9 @@ const PngWorkerState = struct {
 };
 
 pub const PngWorkerPool = struct {
-    mutex: std.Thread.Mutex = .{},
-    cond: std.Thread.Condition = .{},
-    done_cond: std.Thread.Condition = .{},
+    mutex: std.Io.Mutex = std.Io.Mutex.init,
+    cond: std.Io.Condition = std.Io.Condition.init,
+    done_cond: std.Io.Condition = std.Io.Condition.init,
     job_gen: u64 = 0,
     remaining: usize = 0,
     shutdown: bool = false,
@@ -418,12 +418,14 @@ pub const PngWorkerPool = struct {
     states: []PngWorkerState,
     num_workers: usize,
     allocator: std.mem.Allocator,
+    io: std.Io,
 
-    pub fn init(allocator: std.mem.Allocator, num_workers: usize, row_scratch_len: usize) !*PngWorkerPool {
+    pub fn init(allocator: std.mem.Allocator, io: std.Io, num_workers: usize, row_scratch_len: usize) !*PngWorkerPool {
+        const actual_workers = @max(1, num_workers);
         const self = try allocator.create(PngWorkerPool);
         errdefer allocator.destroy(self);
 
-        const states = try allocator.alloc(PngWorkerState, num_workers);
+        const states = try allocator.alloc(PngWorkerState, actual_workers);
         var states_init: usize = 0;
         errdefer {
             for (0..states_init) |i| states[i].deinit(allocator);
@@ -434,23 +436,24 @@ pub const PngWorkerPool = struct {
             states_init += 1;
         }
 
-        const threads = try allocator.alloc(?std.Thread, num_workers);
+        const threads = try allocator.alloc(?std.Thread, actual_workers);
         errdefer allocator.free(threads);
         @memset(threads, null);
 
         self.* = .{
             .threads = threads,
             .states = states,
-            .num_workers = num_workers,
+            .num_workers = actual_workers,
             .allocator = allocator,
+            .io = io,
         };
 
-        for (1..num_workers) |i| {
-            self.threads[i] = std.Thread.spawn(.{}, threadMain, .{ self, i }) catch |err| {
-                self.mutex.lock();
+        for (1..actual_workers) |i| {
+            self.threads[i] = std.Thread.spawn(.{}, threadMain, .{ self, i, io }) catch |err| {
+                self.mutex.lockUncancelable(self.io);
                 self.shutdown = true;
-                self.cond.broadcast();
-                self.mutex.unlock();
+                self.cond.broadcast(self.io);
+                self.mutex.unlock(self.io);
                 for (1..i) |j| {
                     if (self.threads[j]) |t| {
                         t.join();
@@ -471,10 +474,10 @@ pub const PngWorkerPool = struct {
     }
 
     pub fn deinit(self: *PngWorkerPool) void {
-        self.mutex.lock();
+        self.mutex.lockUncancelable(self.io);
         self.shutdown = true;
-        self.cond.broadcast();
-        self.mutex.unlock();
+        self.cond.broadcast(self.io);
+        self.mutex.unlock(self.io);
 
         for (1..self.num_workers) |i| {
             if (self.threads[i]) |t| {
@@ -489,29 +492,29 @@ pub const PngWorkerPool = struct {
         self.allocator.destroy(self);
     }
 
-    fn threadMain(self: *PngWorkerPool, worker_idx: usize) void {
+    fn threadMain(self: *PngWorkerPool, worker_idx: usize, io: std.Io) void {
         var seen_gen: u64 = 0;
         while (true) {
-            self.mutex.lock();
+            self.mutex.lockUncancelable(io);
             while (self.job_gen == seen_gen and !self.shutdown) {
-                self.cond.wait(&self.mutex);
+                self.cond.waitUncancelable(io, &self.mutex);
             }
             if (self.shutdown) {
-                self.mutex.unlock();
+                self.mutex.unlock(io);
                 break;
             }
             seen_gen = self.job_gen;
             const job = self.current_job.?;
-            self.mutex.unlock();
+            self.mutex.unlock(io);
 
             self.runWorker(worker_idx, job);
 
-            self.mutex.lock();
+            self.mutex.lockUncancelable(io);
             self.remaining -= 1;
             if (self.remaining == 0) {
-                self.done_cond.signal();
+                self.done_cond.signal(io);
             }
-            self.mutex.unlock();
+            self.mutex.unlock(io);
         }
     }
 
@@ -521,21 +524,21 @@ pub const PngWorkerPool = struct {
             return;
         }
 
-        self.mutex.lock();
+        self.mutex.lockUncancelable(self.io);
         self.current_job = job;
         self.job_gen +%= 1;
         self.remaining = self.num_workers - 1;
-        self.cond.broadcast();
-        self.mutex.unlock();
+        self.cond.broadcast(self.io);
+        self.mutex.unlock(self.io);
 
         self.runWorker(0, job);
 
-        self.mutex.lock();
+        self.mutex.lockUncancelable(self.io);
         while (self.remaining > 0) {
-            self.done_cond.wait(&self.mutex);
+            self.done_cond.waitUncancelable(self.io, &self.mutex);
         }
         self.current_job = null;
-        self.mutex.unlock();
+        self.mutex.unlock(self.io);
     }
 
     fn runWorker(self: *PngWorkerPool, worker_idx: usize, job: *ParallelJob) void {
@@ -546,10 +549,10 @@ pub const PngWorkerPool = struct {
         const row_buf = st.row_scratch[0..filtered_stride];
 
         const OutCb = struct {
-            list: *std.ArrayListUnmanaged(u8),
+            list: *std.ArrayList(u8),
             alloc: std.mem.Allocator,
             fn write(ctx: *anyopaque, chunk: []const u8) anyerror!void {
-                const c: *@This() = @alignCast(@ptrCast(ctx));
+                const c: *@This() = @ptrCast(@alignCast(ctx));
                 try c.list.appendSlice(c.alloc, chunk);
             }
         };
@@ -616,7 +619,8 @@ pub const StreamingPngWriter = struct {
     const MAX_WORKER_MEM_BUDGET: usize = 16 * 1024 * 1024;
     const MAX_WAVE_TASKS: usize = 16;
 
-    file: std.fs.File,
+    file: std.Io.File,
+    io: std.Io,
     width: u32,
     height: u32,
     color_type: ColorType,
@@ -630,6 +634,7 @@ pub const StreamingPngWriter = struct {
     idat_pos: usize = 0,
     file_buf: []u8,
     file_buf_pos: usize = 0,
+    bytes_written: u64 = 0,
 
     prev_row_buf: []u8,
     has_prev_row: bool = false,
@@ -641,24 +646,26 @@ pub const StreamingPngWriter = struct {
 
     worker_pool: ?*PngWorkerPool = null,
     shared_pool_handle: ?*PngPoolHandle = null,
-    wave_tasks: [MAX_WAVE_TASKS]ParallelChunkTask = [_]ParallelChunkTask{.{ .start_row = 0, .end_row = 0 }} ** MAX_WAVE_TASKS,
+    wave_tasks: [MAX_WAVE_TASKS]ParallelChunkTask = @splat(ParallelChunkTask{ .start_row = 0, .end_row = 0 }),
 
     allocator: std.mem.Allocator,
 
     pub fn init(
         allocator: std.mem.Allocator,
-        file: std.fs.File,
+        io: std.Io,
+        file: std.Io.File,
         width: u32,
         height: u32,
         color_type: ColorType,
         dpi: u32,
     ) !*StreamingPngWriter {
-        return initWithPool(allocator, file, width, height, color_type, dpi, null);
+        return initWithPool(allocator, io, file, width, height, color_type, dpi, null);
     }
 
     pub fn initWithPool(
         allocator: std.mem.Allocator,
-        file: std.fs.File,
+        io: std.Io,
+        file: std.Io.File,
         width: u32,
         height: u32,
         color_type: ColorType,
@@ -691,6 +698,7 @@ pub const StreamingPngWriter = struct {
 
         self.* = .{
             .file = file,
+            .io = io,
             .width = width,
             .height = height,
             .color_type = color_type,
@@ -752,7 +760,8 @@ pub const StreamingPngWriter = struct {
 
         try self.flushFileBuf();
         if (bytes.len >= self.file_buf.len) {
-            try self.file.writeAll(bytes);
+            try self.file.writeStreamingAll(self.io, bytes);
+            self.bytes_written += bytes.len;
         } else {
             @memcpy(self.file_buf[0..bytes.len], bytes);
             self.file_buf_pos = bytes.len;
@@ -761,7 +770,8 @@ pub const StreamingPngWriter = struct {
 
     fn flushFileBuf(self: *StreamingPngWriter) !void {
         if (self.file_buf_pos > 0) {
-            try self.file.writeAll(self.file_buf[0..self.file_buf_pos]);
+            try self.file.writeStreamingAll(self.io, self.file_buf[0..self.file_buf_pos]);
+            self.bytes_written += self.file_buf_pos;
             self.file_buf_pos = 0;
         }
     }
@@ -794,7 +804,7 @@ pub const StreamingPngWriter = struct {
         std.mem.writeInt(u32, ihdr_data[0..4], self.width, .big);
         std.mem.writeInt(u32, ihdr_data[4..8], self.height, .big);
         ihdr_data[8] = 8; // 8-bit depth
-        ihdr_data[9] = @intFromEnum(self.color_type);
+        ihdr_data[9] = @backingInt(self.color_type);
         ihdr_data[10] = 0; // Deflate compression
         ihdr_data[11] = 0; // Adaptive PNG filter method 0
         ihdr_data[12] = 0; // Interlace method (no interlace)
@@ -837,7 +847,7 @@ pub const StreamingPngWriter = struct {
     }
 
     fn appendCompressedCallback(ctx: *anyopaque, chunk: []const u8) anyerror!void {
-        const self: *StreamingPngWriter = @alignCast(@ptrCast(ctx));
+        const self: *StreamingPngWriter = @ptrCast(@alignCast(ctx));
         try self.appendIdatBytes(chunk);
     }
 
@@ -896,14 +906,14 @@ pub const StreamingPngWriter = struct {
                 }
             }
             if (handle.pool == null) {
-                handle.pool = try PngWorkerPool.init(self.allocator, target_workers, self.bytes_per_row + 1);
+                handle.pool = try PngWorkerPool.init(self.allocator, self.io, target_workers, self.bytes_per_row + 1);
             } else {
                 try handle.pool.?.ensureRowScratch(self.bytes_per_row + 1);
             }
             break :blk handle.pool.?;
         } else blk: {
             if (self.worker_pool == null) {
-                self.worker_pool = try PngWorkerPool.init(self.allocator, target_workers, self.bytes_per_row + 1);
+                self.worker_pool = try PngWorkerPool.init(self.allocator, self.io, target_workers, self.bytes_per_row + 1);
             }
             break :blk self.worker_pool.?;
         };
@@ -1015,7 +1025,7 @@ pub fn decodePng(allocator: std.mem.Allocator, png_bytes: []const u8) !DecodedPn
     var seen_ihdr = false;
     var seen_iend = false;
 
-    var idat_concat: std.ArrayListUnmanaged(u8) = .{};
+    var idat_concat: std.ArrayList(u8) = .empty;
     defer idat_concat.deinit(allocator);
 
     while (pos < png_bytes.len) {
@@ -1038,7 +1048,7 @@ pub fn decodePng(allocator: std.mem.Allocator, png_bytes: []const u8) !DecodedPn
             height = std.mem.readInt(u32, payload[4..8], .big);
             if (width == 0 or height == 0) return error.InvalidDimensions;
             if (payload[8] != 8) return error.UnsupportedBitDepth;
-            color_type = std.meta.intToEnum(ColorType, payload[9]) catch return error.UnsupportedColorType;
+            color_type = std.enums.fromInt(ColorType, payload[9]) orelse return error.UnsupportedColorType;
             if (color_type == .palette) return error.UnsupportedColorType;
             if (payload[10] != 0 or payload[11] != 0 or payload[12] != 0) return error.UnsupportedPngMethod;
             seen_ihdr = true;
@@ -1074,27 +1084,29 @@ pub fn decodePng(allocator: std.mem.Allocator, png_bytes: []const u8) !DecodedPn
 }
 
 test "streaming png writer test pattern" {
+    const io = std.testing.io;
     const tmp_path = "test_output.png";
-    const file = try std.fs.cwd().createFile(tmp_path, .{});
-    defer {
-        std.fs.cwd().deleteFile(tmp_path) catch {};
-    }
+    defer std.Io.Dir.cwd().deleteFile(io, tmp_path) catch {};
 
-    var writer = try StreamingPngWriter.init(std.testing.allocator, file, 4, 4, .rgb, 300);
-    defer writer.deinit();
     const red_row = [_]u8{
         255, 0, 0,
         255, 0, 0,
         255, 0, 0,
         255, 0, 0,
     };
-    for (0..4) |_| {
-        try writer.writeScanline(&red_row);
-    }
-    try writer.finish();
-    file.close();
+    {
+        const file = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+        defer file.close(io);
 
-    const png_bytes = try std.fs.cwd().readFileAlloc(std.testing.allocator, tmp_path, 1024 * 1024);
+        var writer = try StreamingPngWriter.init(std.testing.allocator, io, file, 4, 4, .rgb, 300);
+        defer writer.deinit();
+        for (0..4) |_| {
+            try writer.writeScanline(&red_row);
+        }
+        try writer.finish();
+    }
+
+    const png_bytes = try std.Io.Dir.cwd().readFileAlloc(io, tmp_path, std.testing.allocator, .limited(1024 * 1024));
     defer std.testing.allocator.free(png_bytes);
 
     const decoded = try decodePng(std.testing.allocator, png_bytes);
@@ -1130,8 +1142,9 @@ test "SIMD countHorizontalPixelRepeats matches scalar reference across all bpp a
 
 test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel writeBatch, and color types" {
     const alloc = std.testing.allocator;
+    const io = std.testing.io;
     const tmp_path = "test_lossless_roundtrip.png";
-    defer std.fs.cwd().deleteFile(tmp_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, tmp_path) catch {};
 
     // 1. Large mixed photo + flat vector image (> 512 KB to exercise multi-threaded writeBatch + Z_SYNC_FLUSH + multi-band)
     {
@@ -1163,18 +1176,20 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
             }
         }
 
-        const f = try std.fs.cwd().createFile(tmp_path, .{});
-        var writer = try StreamingPngWriter.init(alloc, f, w, h, .rgb, 300);
-        // Feed in 2 bands to verify cross-band prev_row continuity + parallel pool reuse
-        const split_y: u32 = 310;
-        const split_bytes = @as(usize, w) * split_y * 3;
-        try writer.writeBatch(pixels[0..split_bytes], split_y);
-        try writer.writeBatch(pixels[split_bytes..], h - split_y);
-        try writer.finish();
-        writer.deinit();
-        f.close();
+        {
+            const f = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+            defer f.close(io);
+            var writer = try StreamingPngWriter.init(alloc, io, f, w, h, .rgb, 300);
+            defer writer.deinit();
+            // Feed in 2 bands to verify cross-band prev_row continuity + parallel pool reuse
+            const split_y: u32 = 310;
+            const split_bytes = @as(usize, w) * split_y * 3;
+            try writer.writeBatch(pixels[0..split_bytes], split_y);
+            try writer.writeBatch(pixels[split_bytes..], h - split_y);
+            try writer.finish();
+        }
 
-        const png_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_path, 16 * 1024 * 1024);
+        const png_bytes = try std.Io.Dir.cwd().readFileAlloc(io, tmp_path, alloc, .limited(16 * 1024 * 1024));
         defer alloc.free(png_bytes);
         // Must achieve genuine compression compared to raw 619,380 bytes
         try std.testing.expect(png_bytes.len < pixels.len / 2);
@@ -1198,14 +1213,16 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
                 b.* = @truncate(idx *% 97 +% 13);
             }
 
-            const f = try std.fs.cwd().createFile(tmp_path, .{});
-            var writer = try StreamingPngWriter.init(alloc, f, w, h, ct, 72);
-            try writer.writeBatch(raw, h);
-            try writer.finish();
-            writer.deinit();
-            f.close();
+            {
+                const f = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+                defer f.close(io);
+                var writer = try StreamingPngWriter.init(alloc, io, f, w, h, ct, 72);
+                defer writer.deinit();
+                try writer.writeBatch(raw, h);
+                try writer.finish();
+            }
 
-            const png_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_path, 1024 * 1024);
+            const png_bytes = try std.Io.Dir.cwd().readFileAlloc(io, tmp_path, alloc, .limited(1024 * 1024));
             defer alloc.free(png_bytes);
             const dec = try decodePng(alloc, png_bytes);
             defer alloc.free(dec.pixels);
@@ -1223,14 +1240,16 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
             b.* = @truncate((idx / 100) & 0xFF);
         }
 
-        const f = try std.fs.cwd().createFile(tmp_path, .{});
-        var writer = try StreamingPngWriter.init(alloc, f, w, h, .grayscale, 300);
-        try writer.writeBatch(raw, h);
-        try writer.finish();
-        writer.deinit();
-        f.close();
+        {
+            const f = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+            defer f.close(io);
+            var writer = try StreamingPngWriter.init(alloc, io, f, w, h, .grayscale, 300);
+            defer writer.deinit();
+            try writer.writeBatch(raw, h);
+            try writer.finish();
+        }
 
-        const png_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_path, 10 * 1024 * 1024);
+        const png_bytes = try std.Io.Dir.cwd().readFileAlloc(io, tmp_path, alloc, .limited(10 * 1024 * 1024));
         defer alloc.free(png_bytes);
         const dec = try decodePng(alloc, png_bytes);
         defer alloc.free(dec.pixels);
@@ -1243,18 +1262,18 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
     {
         // Generate a fresh valid PNG in tmp_path so the test is completely self-contained
         const raw_micro = [_]u8{
-            255, 0,   0,   0,   255, 0,
-            0,   0,   255, 255, 255, 255,
+            255, 0, 0,   0,   255, 0,
+            0,   0, 255, 255, 255, 255,
         };
         {
-            const f = try std.fs.cwd().createFile(tmp_path, .{});
-            defer f.close();
-            var writer = try StreamingPngWriter.init(alloc, f, 2, 2, .rgb, 72);
+            const f = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+            defer f.close(io);
+            var writer = try StreamingPngWriter.init(alloc, io, f, 2, 2, .rgb, 72);
             defer writer.deinit();
             try writer.writeBatch(&raw_micro, 2);
             try writer.finish();
         }
-        const valid_png = try std.fs.cwd().readFileAlloc(alloc, tmp_path, 64 * 1024);
+        const valid_png = try std.Io.Dir.cwd().readFileAlloc(io, tmp_path, alloc, .limited(64 * 1024));
         defer alloc.free(valid_png);
 
         // Mutate random bytes
@@ -1289,15 +1308,19 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
             defer alloc.free(raw);
             for (raw, 0..) |*b, idx| b.* = @truncate(idx *% 41 +% 7);
 
-            const f = try std.fs.cwd().createFile(tmp_path, .{});
-            var writer = try StreamingPngWriter.initWithPool(alloc, f, d[0], d[1], .rgb, 150, &handle);
-            try writer.writeBatch(raw, d[1]);
-            try writer.finish();
-            writer.deinit();
-            f.close();
+            const reported_written = blk: {
+                const f = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+                defer f.close(io);
+                var writer = try StreamingPngWriter.initWithPool(alloc, io, f, d[0], d[1], .rgb, 150, &handle);
+                defer writer.deinit();
+                try writer.writeBatch(raw, d[1]);
+                try writer.finish();
+                break :blk writer.bytes_written;
+            };
 
-            const png_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_path, 4 * 1024 * 1024);
+            const png_bytes = try std.Io.Dir.cwd().readFileAlloc(io, tmp_path, alloc, .limited(4 * 1024 * 1024));
             defer alloc.free(png_bytes);
+            try std.testing.expectEqual(@as(u64, png_bytes.len), reported_written);
             const dec = try decodePng(alloc, png_bytes);
             defer alloc.free(dec.pixels);
             try std.testing.expectEqualSlices(u8, raw, dec.pixels);
@@ -1307,7 +1330,7 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
         const cpus = std.Thread.getCpuCount() catch 1;
         if (cpus >= 2) {
             var wide_handle = PngPoolHandle{
-                .pool = try PngWorkerPool.init(alloc, 8, 601),
+                .pool = try PngWorkerPool.init(alloc, io, 8, 601),
             };
             defer wide_handle.deinit();
 
@@ -1317,12 +1340,14 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
             defer alloc.free(wide_raw);
             @memset(wide_raw, 0);
 
-            const wf = try std.fs.cwd().createFile(tmp_path, .{});
-            var wide_writer = try StreamingPngWriter.initWithPool(alloc, wf, wide_w, wide_h, .rgb, 72, &wide_handle);
-            try wide_writer.writeBatch(wide_raw, wide_h);
-            try wide_writer.finish();
-            wide_writer.deinit();
-            wf.close();
+            {
+                const wf = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+                defer wf.close(io);
+                var wide_writer = try StreamingPngWriter.initWithPool(alloc, io, wf, wide_w, wide_h, .rgb, 72, &wide_handle);
+                defer wide_writer.deinit();
+                try wide_writer.writeBatch(wide_raw, wide_h);
+                try wide_writer.finish();
+            }
 
             try std.testing.expect(wide_handle.pool != null);
             try std.testing.expectEqual(@as(usize, 2), wide_handle.pool.?.num_workers);
@@ -1352,20 +1377,22 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
 
         // Zero dimensions must return InvalidDimensions and extreme DPI must clamp pHYs instead of panicking
         {
-            const f0 = try std.fs.cwd().createFile(tmp_path, .{});
-            defer f0.close();
-            try std.testing.expectError(error.InvalidDimensions, StreamingPngWriter.init(alloc, f0, 0, 1, .rgb, 72));
-            try std.testing.expectError(error.InvalidDimensions, StreamingPngWriter.init(alloc, f0, 1, 0, .rgb, 72));
+            const f0 = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+            defer f0.close(io);
+            try std.testing.expectError(error.InvalidDimensions, StreamingPngWriter.init(alloc, io, f0, 0, 1, .rgb, 72));
+            try std.testing.expectError(error.InvalidDimensions, StreamingPngWriter.init(alloc, io, f0, 1, 0, .rgb, 72));
         }
         {
-            const f_dpi = try std.fs.cwd().createFile(tmp_path, .{});
-            var w_dpi = try StreamingPngWriter.init(alloc, f_dpi, 1, 1, .rgb, std.math.maxInt(u32));
-            try w_dpi.writeScanline(&.{ 10, 20, 30 });
-            try w_dpi.finish();
-            w_dpi.deinit();
-            f_dpi.close();
+            {
+                const f_dpi = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+                defer f_dpi.close(io);
+                var w_dpi = try StreamingPngWriter.init(alloc, io, f_dpi, 1, 1, .rgb, std.math.maxInt(u32));
+                defer w_dpi.deinit();
+                try w_dpi.writeScanline(&.{ 10, 20, 30 });
+                try w_dpi.finish();
+            }
 
-            const png_bytes = try std.fs.cwd().readFileAlloc(alloc, tmp_path, 64 * 1024);
+            const png_bytes = try std.Io.Dir.cwd().readFileAlloc(io, tmp_path, alloc, .limited(64 * 1024));
             defer alloc.free(png_bytes);
             const dec = try decodePng(alloc, png_bytes);
             defer alloc.free(dec.pixels);
@@ -1374,3 +1401,53 @@ test "lossless PNG roundtrip across continuous-tone, vector/flat, parallel write
     }
 }
 
+test "PngWorkerPool clamps num_workers=0 and handles 16-worker dispatch contention" {
+    const alloc = std.testing.allocator;
+    const io = std.testing.io;
+
+    // 1. num_workers == 0 must clamp safely to 1 worker instead of panicking
+    {
+        const pool0 = try PngWorkerPool.init(alloc, io, 0, 64);
+        defer pool0.deinit();
+        try std.testing.expectEqual(@as(usize, 1), pool0.num_workers);
+    }
+
+    // 2. High-contention 16-worker pool dispatching multiple waves
+    {
+        const w: usize = 64;
+        const h: usize = 32;
+        const bpr = w * 3;
+        const pixels = try alloc.alloc(u8, bpr * h);
+        defer alloc.free(pixels);
+        for (pixels, 0..) |*b, idx| b.* = @truncate(idx *% 31 +% 5);
+
+        const pool16 = try PngWorkerPool.init(alloc, io, 16, bpr + 1);
+        defer pool16.deinit();
+        try std.testing.expectEqual(@as(usize, 16), pool16.num_workers);
+
+        var tasks: [16]ParallelChunkTask = @splat(ParallelChunkTask{ .start_row = 0, .end_row = 0 });
+        defer for (&tasks) |*t| t.compressed.deinit(alloc);
+
+        for (0..16) |ti| {
+            tasks[ti].start_row = ti * 2;
+            tasks[ti].end_row = (ti + 1) * 2;
+        }
+
+        for (0..4) |_| {
+            var job = ParallelJob{
+                .pixels = pixels,
+                .batch_prev_row = null,
+                .bytes_per_row = bpr,
+                .bpp = 3,
+                .tasks = &tasks,
+                .next_idx = std.atomic.Value(usize).init(0),
+            };
+            pool16.dispatch(&job);
+            for (&tasks) |*t| {
+                try std.testing.expect(t.err == null);
+                try std.testing.expect(t.compressed.items.len > 0);
+                try std.testing.expectEqual(@as(usize, 2 * (bpr + 1)), t.uncompressed_len);
+            }
+        }
+    }
+}

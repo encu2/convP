@@ -213,7 +213,7 @@ pub const MQDecoder = struct {
     a: u16 = 0x8000,
     ct: i32 = 0,
     last_byte: u8 = 0,
-    contexts: [19]Context = [_]Context{.{}} ** 19,
+    contexts: [19]Context = @splat(Context{}),
 
     pub fn init(buf: []const u8) MQDecoder {
         var dec = MQDecoder{
@@ -398,9 +398,9 @@ pub const TagTree = struct {
         .height = 0,
         .levels = 0,
         .nodes = &.{},
-        .level_offsets = [_]usize{0} ** 16,
-        .level_widths = [_]u32{0} ** 16,
-        .level_heights = [_]u32{0} ** 16,
+        .level_offsets = @splat(0),
+        .level_widths = @splat(0),
+        .level_heights = @splat(0),
     };
 
     pub fn create(allocator: std.mem.Allocator, w: u32, h: u32) !TagTree {
@@ -508,7 +508,7 @@ pub const CodeBlock = struct {
     zero_bp: u32 = 0,
     total_passes: u32 = 0,
     lblock: u32 = 3,
-    data: std.ArrayListUnmanaged(u8) = .{},
+    data: std.ArrayList(u8) = .empty,
 
     coeffs: []i32 = &.{},
 
@@ -836,11 +836,11 @@ fn decodeCodeBlock(
 
                         const can_rl = (flags[row1 + x + 1] | flags[row2 + x + 1] | flags[row3 + x + 1] | flags[row4 + x + 1]) & (SIG | VISITED) == 0 and
                             (flags[row0 + x] | flags[row0 + x + 1] | flags[row0 + x + 2] |
-                            flags[row1 + x] | flags[row1 + x + 2] |
-                            flags[row2 + x] | flags[row2 + x + 2] |
-                            flags[row3 + x] | flags[row3 + x + 2] |
-                            flags[row4 + x] | flags[row4 + x + 2] |
-                            flags[row5 + x] | flags[row5 + x + 1] | flags[row5 + x + 2]) & SIG == 0;
+                                flags[row1 + x] | flags[row1 + x + 2] |
+                                flags[row2 + x] | flags[row2 + x + 2] |
+                                flags[row3 + x] | flags[row3 + x + 2] |
+                                flags[row4 + x] | flags[row4 + x + 2] |
+                                flags[row5 + x] | flags[row5 + x + 1] | flags[row5 + x + 2]) & SIG == 0;
 
                         if (can_rl) {
                             const rl_bit = mq.decode(17);
@@ -1083,8 +1083,8 @@ fn parsePacket(
     prec_idx: usize,
     scod: u8,
     bit_reader: *BitReader,
-    pkt_cblks: *std.ArrayListUnmanaged(*CodeBlock),
-    pkt_lens: *std.ArrayListUnmanaged(u32),
+    pkt_cblks: *std.ArrayList(*CodeBlock),
+    pkt_lens: *std.ArrayList(u32),
     allocator: std.mem.Allocator,
 ) !void {
     // Optional SOP marker (ITU-T T.800 §A.8.1): FF 91 00 04 <Nsop:u16>
@@ -1275,10 +1275,10 @@ pub fn decode(allocator: std.mem.Allocator, data: []const u8) !Image {
     var xto: u32 = 0;
     var yto: u32 = 0;
     var num_comps: u16 = 0;
-    var comp_bpc: [16]u8 = [_]u8{8} ** 16;
-    var comp_signed: [16]bool = [_]bool{false} ** 16;
-    var comp_xr: [16]u8 = [_]u8{1} ** 16;
-    var comp_yr: [16]u8 = [_]u8{1} ** 16;
+    var comp_bpc: [16]u8 = @splat(8);
+    var comp_signed: [16]bool = @splat(false);
+    var comp_xr: [16]u8 = @splat(1);
+    var comp_yr: [16]u8 = @splat(1);
 
     var scod: u8 = 0;
     var num_layers: u16 = 1;
@@ -1288,16 +1288,16 @@ pub fn decode(allocator: std.mem.Allocator, data: []const u8) !Image {
     var cblk_w_exp: u8 = 3;
     var cblk_h_exp: u8 = 3;
     var wavelet: u8 = 0;
-    var prec_ppx: [21]u8 = [_]u8{15} ** 21;
-    var prec_ppy: [21]u8 = [_]u8{15} ** 21;
+    var prec_ppx: [21]u8 = @splat(15);
+    var prec_ppy: [21]u8 = @splat(15);
 
     var quant_style: u8 = 0;
     var guard_bits: u8 = 2;
-    var qcd_eps_raw: [64]u8 = [_]u8{8} ** 64;
-    var qcd_mu_raw: [64]u16 = [_]u16{0} ** 64;
+    var qcd_eps_raw: [64]u8 = @splat(8);
+    var qcd_mu_raw: [64]u16 = @splat(0);
     var qcd_count: usize = 0;
 
-    var tile_parts: std.ArrayListUnmanaged(TilePart) = .{};
+    var tile_parts: std.ArrayList(TilePart) = .empty;
     defer tile_parts.deinit(allocator);
 
     var p: usize = 2;
@@ -1487,12 +1487,12 @@ pub fn decode(allocator: std.mem.Allocator, data: []const u8) !Image {
     @memset(out_data, 0);
 
     // Group tile-parts per tile
-    const tile_part_lists = try allocator.alloc(std.ArrayListUnmanaged(TilePart), total_tiles);
+    const tile_part_lists = try allocator.alloc(std.ArrayList(TilePart), total_tiles);
     defer {
         for (tile_part_lists) |*list| list.deinit(allocator);
         allocator.free(tile_part_lists);
     }
-    for (tile_part_lists) |*list| list.* = .{};
+    for (tile_part_lists) |*list| list.* = .empty;
 
     for (tile_parts.items) |part| {
         if (part.isot < total_tiles) {
@@ -1742,9 +1742,9 @@ pub fn decode(allocator: std.mem.Allocator, data: []const u8) !Image {
 
         // Parse packets for this tile in exact progression order (ITU-T T.800 §B.12)
         var bit_reader = BitReader.init(tile_stream);
-        var pkt_cblks: std.ArrayListUnmanaged(*CodeBlock) = .{};
+        var pkt_cblks: std.ArrayList(*CodeBlock) = .empty;
         defer pkt_cblks.deinit(allocator);
-        var pkt_lens: std.ArrayListUnmanaged(u32) = .{};
+        var pkt_lens: std.ArrayList(u32) = .empty;
         defer pkt_lens.deinit(allocator);
 
         const num_res: usize = @as(usize, num_levels) + 1;
@@ -2139,7 +2139,8 @@ test "jpx self-contained synthetic codestream decode, 64x64 code-blocks, and mal
     const j2k_64x64 = [_]u8{
         0xFF, 0x4F, // SOC
         // SIZ: Lsiz=41 (0x0029), Rsiz=0, Xsiz=64, Ysiz=64, XOsiz=0, YOsiz=0, XTsiz=64, YTsiz=64, XTOsiz=0, YTOsiz=0, Csiz=1, Ssiz=7(8b), XRsiz=1, YRsiz=1
-        0xFF, 0x51, 0x00, 0x29,
+        0xFF, 0x51,
+        0x00, 0x29,
         0x00, 0x00,
         0x00, 0x00, 0x00, 0x40, // Xsiz=64
         0x00, 0x00, 0x00, 0x40, // Ysiz=64
@@ -2152,16 +2153,27 @@ test "jpx self-contained synthetic codestream decode, 64x64 code-blocks, and mal
         0x00, 0x01, // Csiz=1
         0x07, 0x01, 0x01, // 8-bit unsigned, 1x1
         // COD: Lcod=12 (payload=10): Scod=0, LRCP=0, layers=1, mct=0, levels=0, cblk_w_exp=4 (64), cblk_h_exp=4 (64), style=0, wavelet=1 (5/3)
-        0xFF, 0x52, 0x00, 0x0C,
-        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x04, 0x04, 0x00, 0x01,
+        0xFF, 0x52, 0x00,
+        0x0C, 0x00, 0x00,
+        0x00, 0x01, 0x00,
+        0x00, 0x04, 0x04,
+        0x00, 0x01,
         // QCD: Lqcd=4 (payload=2): Sqcd=0x40 (guard=2, style=0), SPqcd=0x40 (eps=8)
-        0xFF, 0x5C, 0x00, 0x04, 0x40, 0x40,
+        0xFF,
+        0x5C, 0x00, 0x04,
+        0x40, 0x40,
         // SOT: Lsot=10, Isot=0, Psot=15 (12 SOT + 2 SOD + 1 packet byte), TPsot=0, TNsot=1
-        0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 0x00, 0x01,
+        0xFF,
+        0x90, 0x00, 0x0A,
+        0x00, 0x00, 0x00,
+        0x00, 0x00, 0x0F,
+        0x00, 0x01,
         // SOD + 1 empty packet byte (0x00)
-        0xFF, 0x93, 0x00,
+        0xFF,
+        0x93, 0x00,
         // EOC
-        0xFF, 0xD9,
+        0xFF,
+        0xD9,
     };
 
     const hdr = parseJpxHeader(&j2k_64x64) orelse return error.TestUnexpectedResult;
@@ -2188,15 +2200,16 @@ test "jpx self-contained synthetic codestream decode, 64x64 code-blocks, and mal
     const short_cod = [_]u8{
         0xFF, 0x4F,
         0xFF, 0x52, 0x00, 0x0B, // Lcod=11 => payload.len=9
-        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x03, 0x03, 0x00,
-        0xFF, 0xD9,
+        0x00, 0x00, 0x00, 0x01,
+        0x00, 0x00, 0x03, 0x03,
+        0x00, 0xFF, 0xD9,
     };
     try std.testing.expectError(JpxError.CorruptedBitstream, decode(alloc, &short_cod));
 
     // 4. IDWT 5/3 and 9/7 roundtrip sanity on constant signal (DC preservation) + extreme value overflow guard
     var out53: [16]f32 = undefined;
-    var low53 = [_]f32{10.0} ** 8;
-    var high53 = [_]f32{0.0} ** 8;
+    var low53 = @as([8]f32, @splat(10.0));
+    var high53 = @as([8]f32, @splat(0.0));
     var si: [8]i64 = undefined;
     var di: [8]i64 = undefined;
     idwt1D53(&out53, &low53, &high53, 0, &si, &di);
@@ -2251,7 +2264,8 @@ test "jpx spec fixes: MQ marker bytein, BitReader alignByte after 0xFF, tile ove
         // Xsiz=4, Ysiz=4, XTsiz=0xFFFFFFFF, YTsiz=0xFFFFFFFF (img_w + tile_w overflows u32!)
         const huge_tile_j2k = [_]u8{
             0xFF, 0x4F,
-            0xFF, 0x51, 0x00, 0x29,
+            0xFF, 0x51,
+            0x00, 0x29,
             0x00, 0x00,
             0x00, 0x00, 0x00, 0x04, // Xsiz=4
             0x00, 0x00, 0x00, 0x04, // Ysiz=4
@@ -2261,12 +2275,16 @@ test "jpx spec fixes: MQ marker bytein, BitReader alignByte after 0xFF, tile ove
             0xFF, 0xFF, 0xFF, 0xFF, // YTsiz=maxInt(u32)
             0x00, 0x00, 0x00, 0x00, // XTOsiz=0
             0x00, 0x00, 0x00, 0x00, // YTOsiz=0
-            0x00, 0x01,
-            0x07, 0x01, 0x01,
-            0xFF, 0x52, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x03, 0x03, 0x00, 0x01,
-            0xFF, 0x5C, 0x00, 0x04, 0x40, 0x40,
-            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 0x00, 0x01,
-            0xFF, 0x93, 0x00,
+            0x00, 0x01, 0x07, 0x01,
+            0x01, 0xFF, 0x52, 0x00,
+            0x0C, 0x00, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x03,
+            0x03, 0x00, 0x01, 0xFF,
+            0x5C, 0x00, 0x04, 0x40,
+            0x40, 0xFF, 0x90, 0x00,
+            0x0A, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x0F, 0x00,
+            0x01, 0xFF, 0x93, 0x00,
             0xFF, 0xD9,
         };
         var img = try decode(alloc, &huge_tile_j2k);
@@ -2300,14 +2318,24 @@ test "jpx spec fixes: MQ marker bytein, BitReader alignByte after 0xFF, tile ove
                 0x0B, 0x01, 0x01, // comp 0: 12-bit unsigned, 1x1
                 0x87, 0x02, 0x02, // comp 1: 8-bit signed, 2x2 subsampled
                 // COD: prog_order=po, layers=2, mct=0, levels=1, cblk=16x16, wavelet=0 (9/7)
-                0xFF, 0x52, 0x00, 0x0C,
-                0x00, po, 0x00, 0x02, 0x00, 0x01, 0x02, 0x02, 0x00, 0x00,
+                0xFF, 0x52, 0x00,
+                0x0C, 0x00, po,
+                0x00, 0x02, 0x00,
+                0x01, 0x02, 0x02,
+                0x00, 0x00,
                 // QCD: style=1 (Scalar Derived), 1 entry (LL only -> HL/LH/HH derived)
-                0xFF, 0x5C, 0x00, 0x05, 0x41, 0x40, 0x00,
+                0xFF,
+                0x5C, 0x00, 0x05,
+                0x41, 0x40, 0x00,
                 // SOT: 8 empty packet bytes (2 res * 2 comps * 2 layers)
-                0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x16, 0x00, 0x01,
-                0xFF, 0x93, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0xFF, 0xD9,
+                0xFF, 0x90, 0x00,
+                0x0A, 0x00, 0x00,
+                0x00, 0x00, 0x00,
+                0x16, 0x00, 0x01,
+                0xFF, 0x93, 0x00,
+                0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00,
+                0x00, 0xFF, 0xD9,
             };
             var img = try decode(alloc, &j2k_spec);
             defer img.deinit(alloc);
@@ -2345,9 +2373,9 @@ test "jpx spec fixes: MQ marker bytein, BitReader alignByte after 0xFF, tile ove
         // Byte 3: 0000 (bottom 4 bits of data_len) + 0000 pad = 0x00
         const pkt_bytes = [_]u8{ 0xFF, 0x70, 0x00, 0x00 };
         var br = BitReader.init(&pkt_bytes);
-        var pkt_cblks: std.ArrayListUnmanaged(*CodeBlock) = .{};
+        var pkt_cblks: std.ArrayList(*CodeBlock) = .empty;
         defer pkt_cblks.deinit(alloc);
-        var pkt_lens: std.ArrayListUnmanaged(u32) = .{};
+        var pkt_lens: std.ArrayList(u32) = .empty;
         defer pkt_lens.deinit(alloc);
         try parsePacket(&rl, 1, 0, 0, &br, &pkt_cblks, &pkt_lens, alloc);
         try std.testing.expectEqual(@as(u32, 37), cb.total_passes);
@@ -2369,7 +2397,8 @@ test "jpx spec fixes: MQ marker bytein, BitReader alignByte after 0xFF, tile ove
                 errdefer out.deinit(a);
                 try out.appendSlice(a, &.{
                     0xFF, 0x4F,
-                    0xFF, 0x51, 0x00, 0x2C,
+                    0xFF, 0x51,
+                    0x00, 0x2C,
                     0x00, 0x00,
                     0x00, 0x00, 0x00, 0x02, // Xsiz=2
                     0x00, 0x00, 0x00, 0x02, // Ysiz=2
@@ -2383,20 +2412,21 @@ test "jpx spec fixes: MQ marker bytein, BitReader alignByte after 0xFF, tile ove
                     0x07, 0x01, 0x01, // comp 0: 8-bit unsigned
                     0x07, 0x01, 0x01, // comp 1: 8-bit unsigned
                     // COD: prog_order=po, layers=2, mct=0, levels=1, cblk=16x16, wavelet=0 (9/7)
-                    0xFF, 0x52, 0x00, 0x0C,
-                    0x00, po, 0x00, 0x02, 0x00, 0x01, 0x02, 0x02, 0x00, 0x00,
+                    0xFF, 0x52, 0x00,
+                    0x0C, 0x00, po,
+                    0x00, 0x02, 0x00,
+                    0x01, 0x02, 0x02,
+                    0x00, 0x00,
                     // QCD: style=1 (Scalar Derived), 1 entry (LL only -> HL/LH/HH derived)
-                    0xFF, 0x5C, 0x00, 0x05, 0x41, 0x40, 0x00,
+                    0xFF,
+                    0x5C, 0x00, 0x05,
+                    0x41, 0x40, 0x00,
                 });
                 const psot: u32 = @intCast(12 + 2 + tile_bytes.len);
                 try out.appendSlice(a, &.{
-                    0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00,
-                    @intCast((psot >> 24) & 0xFF),
-                    @intCast((psot >> 16) & 0xFF),
-                    @intCast((psot >> 8) & 0xFF),
-                    @intCast(psot & 0xFF),
-                    0x00, 0x01,
-                    0xFF, 0x93,
+                    0xFF,                          0x90,                          0x00,                         0x0A,                  0x00, 0x00,
+                    @intCast((psot >> 24) & 0xFF), @intCast((psot >> 16) & 0xFF), @intCast((psot >> 8) & 0xFF), @intCast(psot & 0xFF), 0x00, 0x01,
+                    0xFF,                          0x93,
                 });
                 try out.appendSlice(a, tile_bytes);
                 try out.appendSlice(a, &.{ 0xFF, 0xD9 });
@@ -2447,7 +2477,9 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
         const psot: u32 = 12 + 2 + tile_bytes.len;
         const j2k_nonzero_orig = [_]u8{
             0xFF, 0x4F,
-            0xFF, 0x51, 0x00, 0x29, 0x00, 0x00,
+            0xFF, 0x51,
+            0x00, 0x29,
+            0x00, 0x00,
             0x00, 0x00, 0x00, 0x10, // Xsiz=16
             0x00, 0x00, 0x00, 0x02, // Ysiz=2
             0x00, 0x00, 0x00, 0x07, // XOsiz=7
@@ -2457,16 +2489,26 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
             0x00, 0x00, 0x00, 0x00, // XTOsiz=0
             0x00, 0x00, 0x00, 0x00, // YTOsiz=0
             0x00, 0x01, // Csiz=1
-            0x07, 0x01, 0x01, // 8-bit unsigned, 1x1
+            0x07, 0x01,           0x01, // 8-bit unsigned, 1x1
             // COD: Scod=0x01 (custom precincts), RPCL=2, layers=1, mct=0, levels=1, cblk=4x4 (exp 0), style=0, wavelet=1 (5/3)
             // Precincts: r=0 => ppx=1,ppy=1 (0x11); r=1 => ppx=4,ppy=4 (0x44)
-            0xFF, 0x52, 0x00, 0x0E,
-            0x01, 0x02, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x11, 0x44,
+            0xFF, 0x52,           0x00,
+            0x0E, 0x01,           0x02,
+            0x00, 0x01,           0x00,
+            0x01, 0x00,           0x00,
+            0x00, 0x01,           0x11,
+            0x44,
             // QCD: reversible 5/3, guard=2, 4 subbands
-            0xFF, 0x5C, 0x00, 0x07, 0x40, 0x40, 0x48, 0x48, 0x50,
+            0xFF,           0x5C,
+            0x00, 0x07,           0x40,
+            0x40, 0x48,           0x48,
+            0x50,
             // SOT + SOD
-            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, @intCast(psot), 0x00, 0x01,
-            0xFF, 0x93,
+            0xFF,           0x90,
+            0x00, 0x0A,           0x00,
+            0x00, 0x00,           0x00,
+            0x00, @intCast(psot), 0x00,
+            0x01, 0xFF,           0x93,
         } ++ tile_bytes ++ [_]u8{ 0xFF, 0xD9 };
 
         var img = try decode(alloc, &j2k_nonzero_orig);
@@ -2486,7 +2528,9 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
         const psot: u32 = 12 + 2 + tile_bytes.len;
         const j2k_coprime = [_]u8{
             0xFF, 0x4F,
-            0xFF, 0x51, 0x00, 0x2C, 0x00, 0x00,
+            0xFF, 0x51,
+            0x00, 0x2C,
+            0x00, 0x00,
             0x00, 0x00, 0x00, 0x18, // Xsiz=24
             0x00, 0x00, 0x00, 0x02, // Ysiz=2
             0x00, 0x00, 0x00, 0x00, // XOsiz=0
@@ -2497,13 +2541,20 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
             0x00, 0x00, 0x00, 0x00, // YTOsiz=0
             0x00, 0x02, // Csiz=2
             0x07, 0x02, 0x01, // comp 0: xr=2, yr=1 -> csx = 2 * 4 = 8
-            0x07, 0x03, 0x01, // comp 1: xr=3, yr=1 -> csx = 3 * 4 = 12
+            0x07,           0x03, 0x01, // comp 1: xr=3, yr=1 -> csx = 3 * 4 = 12
             // COD: Scod=0x01, prog=po, layers=1, mct=0, levels=0, cblk=4x4, style=0, wavelet=1, prec r=0 => ppx=2,ppy=2 (0x22)
-            0xFF, 0x52, 0x00, 0x0D,
-            0x01, po, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x22,
-            0xFF, 0x5C, 0x00, 0x04, 0x40, 0x40,
-            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, @intCast(psot), 0x00, 0x01,
-            0xFF, 0x93,
+            0xFF,           0x52, 0x00,
+            0x0D,           0x01, po,
+            0x00,           0x01, 0x00,
+            0x00,           0x00, 0x00,
+            0x00,           0x01, 0x22,
+            0xFF,           0x5C, 0x00,
+            0x04,           0x40, 0x40,
+            0xFF,           0x90, 0x00,
+            0x0A,           0x00, 0x00,
+            0x00,           0x00, 0x00,
+            @intCast(psot), 0x00, 0x01,
+            0xFF,           0x93,
         } ++ tile_bytes ++ [_]u8{ 0xFF, 0xD9 };
 
         var img = try decode(alloc, &j2k_coprime);
@@ -2528,23 +2579,29 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
         const psot: u32 = 12 + 2 + tile_bytes.len;
         const j2k_sop_eph = [_]u8{
             0xFF, 0x4F,
-            0xFF, 0x51, 0x00, 0x29, 0x00, 0x00,
+            0xFF, 0x51,
+            0x00, 0x29,
+            0x00, 0x00,
             0x00, 0x00, 0x00, 0x02, // Xsiz=2
-            0x00, 0x00, 0x00, 0x02, // Ysiz=2
-            0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x02,
-            0x00, 0x00, 0x00, 0x02,
-            0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00,
-            0x00, 0x01,
-            0x07, 0x01, 0x01,
+            0x00, 0x00, 0x00,           0x02, // Ysiz=2
+            0x00, 0x00, 0x00,           0x00,
+            0x00, 0x00, 0x00,           0x00,
+            0x00, 0x00, 0x00,           0x02,
+            0x00, 0x00, 0x00,           0x02,
+            0x00, 0x00, 0x00,           0x00,
+            0x00, 0x00, 0x00,           0x00,
+            0x00, 0x01, 0x07,           0x01,
+            0x01,
             // COD: Scod=0x06 (SOP + EPH), LRCP, layers=1, mct=0, levels=0, cblk=16x16, wavelet=1
-            0xFF, 0x52, 0x00, 0x0C,
-            0x06, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x00, 0x01,
-            0xFF, 0x5C, 0x00, 0x04, 0x40, 0x40,
-            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, @intCast(psot), 0x00, 0x01,
-            0xFF, 0x93,
+            0xFF, 0x52,           0x00,
+            0x0C, 0x06, 0x00,           0x00,
+            0x01, 0x00, 0x00,           0x02,
+            0x02, 0x00, 0x01,           0xFF,
+            0x5C, 0x00, 0x04,           0x40,
+            0x40, 0xFF, 0x90,           0x00,
+            0x0A, 0x00, 0x00,           0x00,
+            0x00, 0x00, @intCast(psot), 0x00,
+            0x01, 0xFF, 0x93,
         } ++ tile_bytes ++ [_]u8{ 0xFF, 0xD9 };
 
         var img = try decode(alloc, &j2k_sop_eph);
@@ -2557,7 +2614,9 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
     {
         const j2k_huge_layers = [_]u8{
             0xFF, 0x4F,
-            0xFF, 0x51, 0x00, 0x29, 0x00, 0x00,
+            0xFF, 0x51,
+            0x00, 0x29,
+            0x00, 0x00,
             0x00, 0x00, 0x00, 0x04, // Xsiz=4
             0x00, 0x00, 0x00, 0x04, // Ysiz=4
             0x00, 0x00, 0x00, 0x00,
@@ -2566,14 +2625,18 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
             0x00, 0x00, 0x00, 0x04,
             0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00,
-            0x00, 0x01,
-            0x07, 0x01, 0x01,
+            0x00, 0x01, 0x07, 0x01,
+            0x01,
             // COD: layers=65535 (0xFFFF), levels=5
-            0xFF, 0x52, 0x00, 0x0C,
-            0x00, 0x00, 0xFF, 0xFF, 0x00, 0x05, 0x02, 0x02, 0x00, 0x01,
-            0xFF, 0x5C, 0x00, 0x04, 0x40, 0x40,
-            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 0x00, 0x01,
-            0xFF, 0x93, 0x00,
+            0xFF, 0x52, 0x00,
+            0x0C, 0x00, 0x00, 0xFF,
+            0xFF, 0x00, 0x05, 0x02,
+            0x02, 0x00, 0x01, 0xFF,
+            0x5C, 0x00, 0x04, 0x40,
+            0x40, 0xFF, 0x90, 0x00,
+            0x0A, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x0F, 0x00,
+            0x01, 0xFF, 0x93, 0x00,
             0xFF, 0xD9,
         };
         var img = try decode(alloc, &j2k_huge_layers);
@@ -2585,19 +2648,51 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
     {
         const j2k_bad_prec = [_]u8{
             0xFF, 0x4F,
-            0xFF, 0x51, 0x00, 0x29, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x01, 0x07, 0x01, 0x01,
+            0xFF, 0x51,
+            0x00, 0x29,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x04,
+            0x00, 0x00,
+            0x00, 0x04,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x04,
+            0x00, 0x00,
+            0x00, 0x04,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x01,
+            0x07, 0x01,
+            0x01,
             // COD: Scod=0x01, levels=1, prec r=0 => 0x22, prec r=1 => 0x20 (ppx=0 at r=1 invalid!)
-            0xFF, 0x52, 0x00, 0x0E,
-            0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x22, 0x20,
-            0xFF, 0x5C, 0x00, 0x07, 0x40, 0x40, 0x48, 0x48, 0x50,
-            0xFF, 0x90, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0F, 0x00, 0x01,
-            0xFF, 0x93, 0x00,
-            0xFF, 0xD9,
+            0xFF,
+            0x52, 0x00,
+            0x0E, 0x01,
+            0x00, 0x00,
+            0x01, 0x00,
+            0x01, 0x00,
+            0x00, 0x00,
+            0x01, 0x22,
+            0x20, 0xFF,
+            0x5C, 0x00,
+            0x07, 0x40,
+            0x40, 0x48,
+            0x48, 0x50,
+            0xFF, 0x90,
+            0x00, 0x0A,
+            0x00, 0x00,
+            0x00, 0x00,
+            0x00, 0x0F,
+            0x00, 0x01,
+            0xFF, 0x93,
+            0x00, 0xFF,
+            0xD9,
         };
         try std.testing.expectError(JpxError.CorruptedBitstream, decode(alloc, &j2k_bad_prec));
 
@@ -2611,26 +2706,32 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
     {
         const bad_j2k_hdr = [_]u8{
             0xFF, 0x4F,
-            0xFF, 0x51, 0x00, 0x29, 0x00, 0x00,
+            0xFF, 0x51,
+            0x00, 0x29,
+            0x00, 0x00,
             0x00, 0x00, 0x00, 0x04, // xsiz=4
             0x00, 0x00, 0x00, 0x04, // ysiz=4
             0x00, 0x00, 0x00, 0x08, // xosiz=8 > xsiz!
             0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x01, 0x07, 0x01, 0x01,
+            0x00, 0x00, 0x00, 0x04,
+            0x00, 0x00, 0x00, 0x04,
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, 0x07, 0x01,
+            0x01,
         };
         try std.testing.expect(parseJpxHeader(&bad_j2k_hdr) == null);
 
         // JP2 with ihdr sub-box length 0 (extends to end of jp2h)
         const jp2_zero_sublen = [_]u8{
             0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
-            0x00, 0x00, 0x00, 0x1E, 'j', 'p', '2', 'h',
+            0x00, 0x00, 0x00, 0x1E, 'j',  'p',  '2',  'h',
             0x00, 0x00, 0x00, 0x00, 'i', 'h', 'd', 'r', // slen = 0
             0x00, 0x00, 0x00, 0x10, // height = 16
             0x00, 0x00, 0x00, 0x20, // width = 32
             0x00, 0x03, // nc = 3
-            0x07, 0x07, 0x00, 0x00,
+            0x07, 0x07,
+            0x00, 0x00,
         };
         const hdr = parseJpxHeader(&jp2_zero_sublen) orelse return error.TestUnexpectedResult;
         try std.testing.expectEqual(@as(u32, 32), hdr.width);
@@ -2656,6 +2757,3 @@ test "jpx multi-precinct RPCL/PCRL non-zero origin, coprime subsampling, and SOP
         for (cb.coeffs) |v| try std.testing.expectEqual(@as(i32, 0), v);
     }
 }
-
-
-

@@ -9,7 +9,7 @@ pub const CharClass = enum(u8) {
 /// 256-byte lookup table for kernel-speed branchless character classification
 pub const CHAR_LUT: [256]CharClass = blk: {
     @setEvalBranchQuota(10000);
-    var lut = [_]CharClass{.regular} ** 256;
+    var lut = @as([256]CharClass, @splat(CharClass.regular));
 
     // Whitespace: NUL (0), TAB (9), LF (10), FF (12), CR (13), SP (32)
     lut[0] = .whitespace;
@@ -111,7 +111,7 @@ pub const Lexer = struct {
 
             // Parse hex bytes if allocator provided
             if (allocator) |alloc| {
-                var out: std.ArrayListUnmanaged(u8) = .{};
+                var out: std.ArrayList(u8) = .empty;
                 errdefer out.deinit(alloc);
                 var nibble: ?u8 = null;
                 for (hex_slice) |ch| {
@@ -181,7 +181,7 @@ pub const Lexer = struct {
             const raw_str = self.buffer[start..end];
             // Decode escape sequences if allocator is provided
             if (allocator) |alloc| {
-                var out: std.ArrayListUnmanaged(u8) = .{};
+                var out: std.ArrayList(u8) = .empty;
                 errdefer out.deinit(alloc);
                 var i: usize = 0;
                 while (i < raw_str.len) : (i += 1) {
@@ -245,8 +245,8 @@ pub const Lexer = struct {
             }
             const name_slice = self.buffer[start..self.cursor];
             if (allocator) |alloc| {
-                if (std.mem.indexOfScalar(u8, name_slice, '#') != null) {
-                    var out: std.ArrayListUnmanaged(u8) = .{};
+                if (std.mem.findScalar(u8, name_slice, '#') != null) {
+                    var out: std.ArrayList(u8) = .empty;
                     errdefer out.deinit(alloc);
                     var i: usize = 0;
                     while (i < name_slice.len) : (i += 1) {

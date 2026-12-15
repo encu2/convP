@@ -109,8 +109,8 @@ const DIST_CODE_BASE = [30]u16{
     1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
 };
 const DIST_EXTRA_BITS = [30]u8{
-    0, 0, 0, 0, 1, 1, 2,  2,  3,  3,
-    4, 4, 5, 5, 6, 6, 7,  7,  8,  8,
+    0, 0, 0,  0,  1,  1,  2,  2,  3,  3,
+    4, 4, 5,  5,  6,  6,  7,  7,  8,  8,
     9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
 };
 
@@ -126,7 +126,7 @@ const LengthLutEntry = struct {
 
 const LENGTH_LUT: [259]LengthLutEntry = blk: {
     @setEvalBranchQuota(20000);
-    var lut: [259]LengthLutEntry = [_]LengthLutEntry{.{ .code = 0, .extra = 0, .bits = 0 }} ** 259;
+    var lut: [259]LengthLutEntry = @splat(LengthLutEntry{ .code = 0, .extra = 0, .bits = 0 });
     for (3..259) |len| {
         var i: usize = 0;
         while (i < 28) : (i += 1) {
@@ -144,7 +144,7 @@ const LENGTH_LUT: [259]LengthLutEntry = blk: {
 /// 512-byte O(1) distance code lookup table (zlib layout: 0..255 for dist 1..256, 256..511 for (dist-1)>>7)
 const DIST_CODE_LUT: [512]u8 = blk: {
     @setEvalBranchQuota(20000);
-    var lut: [512]u8 = [_]u8{0} ** 512;
+    var lut: [512]u8 = @splat(0);
     for (1..257) |d| {
         var i: usize = 0;
         while (i < 29 and d >= DIST_CODE_BASE[i + 1]) : (i += 1) {}
@@ -319,13 +319,13 @@ pub fn buildLimitedCodeLengths(freqs: []const u32, lengths: []u8, comptime max_b
 
 pub fn buildCanonicalCodes(lengths: []const u8, codes: []u16) void {
     std.debug.assert(lengths.len == codes.len);
-    var bl_count = [_]u16{0} ** 16;
+    var bl_count = @as([16]u16, @splat(0));
     for (lengths) |l| {
         bl_count[l] += 1;
     }
     bl_count[0] = 0;
 
-    var next_code = [_]u16{0} ** 16;
+    var next_code = @as([16]u16, @splat(0));
     var code: u16 = 0;
     for (1..16) |bits| {
         code = (code + bl_count[bits - 1]) << 1;
@@ -444,8 +444,8 @@ pub const StreamingDeflate = struct {
     abs_base: u32 = 1,
     num_tokens: usize = 0,
 
-    lit_freq: [286]u32 = [_]u32{0} ** 286,
-    dist_freq: [30]u32 = [_]u32{0} ** 30,
+    lit_freq: [286]u32 = @splat(0),
+    dist_freq: [30]u32 = @splat(0),
 
     adler: Adler32 = Adler32.init(),
     writer: BitWriter,
@@ -498,8 +498,8 @@ pub const StreamingDeflate = struct {
         self.fill = 0;
         self.abs_base = 1;
         self.num_tokens = 0;
-        self.lit_freq = [_]u32{0} ** 286;
-        self.dist_freq = [_]u32{0} ** 30;
+        self.lit_freq = @splat(0);
+        self.dist_freq = @splat(0);
         self.adler = Adler32.init();
         self.writer = BitWriter.init(chunk_buffer);
         self.chunk_buffer = chunk_buffer;
@@ -532,8 +532,8 @@ pub const StreamingDeflate = struct {
         self.pos = 0;
         self.fill = 0;
         self.num_tokens = 0;
-        self.lit_freq = [_]u32{0} ** 286;
-        self.dist_freq = [_]u32{0} ** 30;
+        self.lit_freq = @splat(0);
+        self.dist_freq = @splat(0);
         self.adler = Adler32.init();
         self.writer = BitWriter.init(chunk_buffer);
         self.chunk_buffer = chunk_buffer;
@@ -608,7 +608,7 @@ pub const StreamingDeflate = struct {
         if (safe_drop == 0) return;
 
         const rem = self.fill - safe_drop;
-        std.mem.copyForwards(u8, self.buf[0..rem], self.buf[safe_drop..self.fill]);
+        @memmove(self.buf[0..rem], self.buf[safe_drop..self.fill]);
         self.block_start -= safe_drop;
         self.pos -= safe_drop;
         self.fill = rem;
@@ -947,8 +947,8 @@ pub const StreamingDeflate = struct {
 
         // Reset block accumulators
         self.num_tokens = 0;
-        self.lit_freq = [_]u32{0} ** 286;
-        self.dist_freq = [_]u32{0} ** 30;
+        self.lit_freq = @splat(0);
+        self.dist_freq = @splat(0);
         self.block_start = self.pos;
     }
 
@@ -1089,15 +1089,15 @@ pub const StreamingDeflate = struct {
 };
 
 pub fn compress(allocator: std.mem.Allocator, data: []const u8) ![]u8 {
-    var out: std.ArrayListUnmanaged(u8) = .{};
+    var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
 
     const Callback = struct {
-        storage: *std.ArrayListUnmanaged(u8),
+        storage: *std.ArrayList(u8),
         alloc: std.mem.Allocator,
 
         pub fn write(ctx: *anyopaque, chunk: []const u8) anyerror!void {
-            const self: *@This() = @alignCast(@ptrCast(ctx));
+            const self: *@This() = @ptrCast(@alignCast(ctx));
             try self.storage.appendSlice(self.alloc, chunk);
         }
     };
@@ -1116,7 +1116,7 @@ pub fn compress(allocator: std.mem.Allocator, data: []const u8) ![]u8 {
 test "deflate roundtrip with inflate" {
     const inflate = @import("inflate.zig");
 
-    const sample = "Kernel level PDF to PNG engine streaming at 100000 DPI! Pure Zig from scratch! Repeated white space: " ++ ("\xFF" ** 500);
+    const sample = "Kernel level PDF to PNG engine streaming at 100000 DPI! Pure Zig from scratch! Repeated white space: " ++ (&@as([500]u8, @splat(0xFF)));
 
     const compressed = try compress(std.testing.allocator, sample);
     defer std.testing.allocator.free(compressed);
@@ -1183,14 +1183,14 @@ test "deflate empty, tiny, random stored, multi-block, and 32768 max distance ro
         @memcpy(big[1000 .. 1000 + pat.len], pat);
         @memcpy(big[1000 + 32768 .. 1000 + 32768 + pat.len], pat);
 
-        var out: std.ArrayListUnmanaged(u8) = .{};
+        var out: std.ArrayList(u8) = .empty;
         defer out.deinit(alloc);
 
         const TinyCb = struct {
-            list: *std.ArrayListUnmanaged(u8),
+            list: *std.ArrayList(u8),
             a: std.mem.Allocator,
             fn write(ctx: *anyopaque, chunk: []const u8) anyerror!void {
-                const self: *@This() = @alignCast(@ptrCast(ctx));
+                const self: *@This() = @ptrCast(@alignCast(ctx));
                 try self.list.appendSlice(self.a, chunk);
             }
         };
@@ -1220,7 +1220,7 @@ test "fibonacci length-limited huffman Kraft completeness (max_bits 15 and 7)" {
     const inflate = @import("inflate.zig");
 
     // 1. 35 Fibonacci frequencies -> unconstrained depth would be 34 (> 15)
-    var fib286 = [_]u32{0} ** 286;
+    var fib286 = @as([286]u32, @splat(0));
     fib286[0] = 1;
     fib286[1] = 1;
     for (2..35) |i| {
@@ -1270,17 +1270,17 @@ test "parallel raw flushSync concatenation + Adler32.combine forms valid ZLIB st
         b.* = @truncate((i / 3) ^ (i % 17));
     }
 
-    var zlib_stream: std.ArrayListUnmanaged(u8) = .{};
+    var zlib_stream: std.ArrayList(u8) = .empty;
     defer zlib_stream.deinit(alloc);
 
     // ZLIB header
     try zlib_stream.appendSlice(alloc, &[_]u8{ 0x78, 0x9C });
 
     const Cb = struct {
-        out: *std.ArrayListUnmanaged(u8),
+        out: *std.ArrayList(u8),
         a: std.mem.Allocator,
         fn write(ctx: *anyopaque, chunk: []const u8) anyerror!void {
-            const self: *@This() = @alignCast(@ptrCast(ctx));
+            const self: *@This() = @ptrCast(@alignCast(ctx));
             try self.out.appendSlice(self.a, chunk);
         }
     };
@@ -1361,10 +1361,10 @@ test "small buffer stored block and flushSync boundary stress" {
     const alloc = std.testing.allocator;
 
     const IncompCb = struct {
-        list: std.ArrayListUnmanaged(u8) = .{},
+        list: std.ArrayList(u8) = .empty,
         a: std.mem.Allocator,
         fn write(ctx: *anyopaque, chunk: []const u8) anyerror!void {
-            const self: *@This() = @alignCast(@ptrCast(ctx));
+            const self: *@This() = @ptrCast(@alignCast(ctx));
             try self.list.appendSlice(self.a, chunk);
         }
     };
@@ -1400,4 +1400,3 @@ test "small buffer stored block and flushSync boundary stress" {
         try std.testing.expectEqualSlices(u8, data, dec);
     }
 }
-
